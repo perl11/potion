@@ -748,14 +748,14 @@ void potion_source_asmb(Potion *P, struct PNProto * volatile f, struct PNLoop *l
         //    return potion_syntax_error(P, t, "Missing return value");
         PN_ARG_TABLE(PN_S(t,1), reg, 0);
         PN_ASM1(OP_RETURN, reg);
-      } else if (t->part == AST_MSG && PN_S(t,0) == PN_break) {
+      } else if (t->part == AST_MSG && count == 0 && PN_S(t,0) == PN_break) { /* x break(..) is a method */
         if (loop != NULL) {
           loop->bjmps[loop->bjmpc++] = PN_OP_LEN(f->asmb);
           PN_ASM1(OP_JMP, 0);
         } else {
           potion_syntax_error(P, t, "'break' outside of loop");
         }
-      } else if (t->part == AST_MSG && PN_S(t,0) == PN_continue) {
+      } else if (t->part == AST_MSG && count == 0 && PN_S(t,0) == PN_continue) {
         if (loop != NULL) {
           loop->cjmps[loop->cjmpc++] = PN_OP_LEN(f->asmb);
           PN_ASM1(OP_JMP, 0);
