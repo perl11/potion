@@ -1,0 +1,4 @@
+# integer literals beyond the PN integer range become doubles, not wrapped integers
+(99999999999999999999999 double?, 99999999999999999999999 > 0,
+ 0xffffffffffffffffff double?, 0xffffffffffffffffff > 0,
+ 1073741823 integer?, 0x10 integer?, 0x10) #=> (true, true, true, true, true, true, 16)

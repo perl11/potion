@@ -25,6 +25,31 @@ PN potion_strtod(Potion *P, char *str, int len) {
   char *ptr = str + len;
   return potion_double(P, strtod(str, &ptr));
 }
+/// An integer literal of base 10 or 16 (the hex digits only): a PNDouble
+/// when it does not fit the PN integer range, not a wrapped integer.
+PN potion_num_literal(Potion *P, char *str, int len, int base) {
+  char *p = str, *end = str + len;
+  int neg = 0, overflow = 0;
+  uintptr_t u = 0;
+  double d = 0.0;
+  if (p < end && *p == '-') { neg = 1; p++; }
+  for (; p < end; p++) {
+    int c = *p;
+    int digit = c >= '0' && c <= '9' ? c - '0'
+              : c >= 'a' && c <= 'f' ? c - 'a' + 10
+              : c >= 'A' && c <= 'F' ? c - 'A' + 10 : base;
+    if (digit >= base) break;
+    d = d * base + digit;
+    if (!overflow && (__builtin_mul_overflow(u, (uintptr_t)base, &u)
+                      || __builtin_add_overflow(u, (uintptr_t)digit, &u)))
+      overflow = 1;
+  }
+  if (!overflow && (neg ? u <= (uintptr_t)-PN_INT(INTPTR_MIN)
+                        : u <= (uintptr_t)PN_INT(INTPTR_MAX)))
+    return PN_NUM(neg ? -(intptr_t)u : (intptr_t)u);
+  if (base == 10) return potion_strtod(P, str, len); /* correctly rounded */
+  return potion_double(P, neg ? -d : d);
+}
 /**\memberof PNNumber
   "**" method.
   not static, needed in x86 jit.

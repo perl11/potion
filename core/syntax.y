@@ -212,9 +212,9 @@ value = i:immed - { $$ = PN_AST(VALUE, i) }
 immed = nil   { $$ = PN_NIL; }
       | true  { $$ = PN_TRUE; }
       | false { $$ = PN_FALSE; }
-      | hex   { $$ = PN_NUM(PN_ATOI(yytext, yyleng, 16)) }
+      | hex   { $$ = potion_num_literal(P, yytext, yyleng, 16) }
       | dec   { if ($$ == YY_TINT) {
-                  $$ = PN_NUM(PN_ATOI(yytext, yyleng, 10));
+                  $$ = potion_num_literal(P, yytext, yyleng, 10);
                 } else {
                   $$ = potion_strtod(P, yytext, yyleng);
               } }

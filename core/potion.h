@@ -993,6 +993,7 @@ PN potion_sig(Potion *, char *);
 int potion_sig_find(Potion *, PN, PN);
 PN potion_double(Potion *, double);
 PN potion_strtod(Potion *, char *, int);
+PN potion_num_literal(Potion *, char *, int, int);
 PN potion_num_pow(Potion *, PN, PN, PN);
 PN potion_num_rand(Potion *, PN, PN);
 PN potion_srand(Potion *, PN, PN, PN);

@@ -5,6 +5,8 @@ v0.4
           closure's box; integer add overflow promotes to a double (from p2)
         * Numbers compare by value: 1 == 1.0, 2 cmp 1.5; + - * of integers
           overflowing the tagged range give a double also in the number methods
+        * Integer literals beyond the integer range (2^30 on 32-bit, 2^62 on
+          64-bit) are doubles, they wrapped before
         * Nested ifs no longer clobber the condition of the enclosing if
         * Added Source match, find, pattern (the AST tree matcher), Table delete
           and exists, Tuple table, String size, exit(code) (from p2)
