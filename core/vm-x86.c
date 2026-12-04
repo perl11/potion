@@ -907,7 +907,7 @@ void potion_x86_named(Potion *P, struct PNProto * volatile f, PNAsm * volatile *
 #else
   if (op.a + 2 > 15) {
     DBG_v("named: mov %%rdx -A=%d(%%rbp,%%rax,8)\n", op.a + 2); //!! +2 only XXX
-    X86_PRE(); ASM(0x89); ASM(0x94); ASM(0xC5); ASM(RBP(op.a + 2)); ASM(0xff); ASM(0xff);
+    X86_PRE(); ASM(0x89); ASM(0x94); ASM(0xC5); ASMI(RBPN(op.a + 2)); // disp32
   } else {
     X86_PRE(); ASM(0x89); ASM(0x54); ASM(0xC5); ASM(RBP(op.a + 2)); // mov %rdx -A(%rbp,%rax,8)
   }
@@ -982,11 +982,9 @@ void potion_x86_call(Potion *P, struct PNProto * volatile f, PNAsm * volatile *a
   /* a native with optional parameters (|loop=o,mode=N) cannot see how many arguments were given:
    * the omitted ones in registers are nil, not whatever the register held (the defaults below overwrite them) */
 #if PN_SIZE_T == 8
-# ifdef _WIN64
-#  define X86_PAD_MAX 3 /* rcx rdx r8 r9: P, closure, self, 1st argument; the rest is on the stack */
-# else
-#  define X86_PAD_MAX 5 /* rdi rsi rdx rcx r8 r9 */
-# endif
+  /* up to the C slots of the widest native signature (10: P, cl, self + 7 arguments);
+   * the 7th+ go to the stack slots that potion_jit_proto reserves */
+# define X86_PAD_MAX 10
   for (i = argc + 2; i <= X86_PAD_MAX; i++)
     X86_ARGO_IMM(PN_NIL, i);
 #endif
@@ -1008,7 +1006,7 @@ void potion_x86_call(Potion *P, struct PNProto * volatile f, PNAsm * volatile *a
 	}}}}
   DBG_t("\n");
   ASM(0xFF); ASM(0xD0); 				// callq *%rax
-  X86_PRE(); ASM(0x89); ASM(0x45); ASM(RBP(op.a)); 	// mov %rbp(A) %rax
+  X86_MOV_RBP(0x89, op.a); 				// mov %rax %rbp(A): disp32 beyond register 15
 }
 
 void potion_x86_callset(Potion *P, struct PNProto * volatile f, PNAsm * volatile *asmp, PN_SIZE pos, long start) {

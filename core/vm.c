@@ -262,15 +262,21 @@ PN_F potion_jit_proto(Potion *P, PN proto) {
 	  need-30/(PN_SIZE_T/4)+1, need, 30/(PN_SIZE_T/4)-1);
 #endif
   //assert((((need + 1) * sizeof(PN)) < 0x7f));
-#if defined(POTION_JIT_TARGET) && (POTION_JIT_TARGET == POTION_ARM)
-  /* the arm jit passes self and the arguments of OP_CALL in the outgoing
-     area of its frame, below the registers: reserve the largest call */
+#if defined(POTION_JIT_TARGET) && (POTION_JIT_TARGET == POTION_X86) && PN_SIZE_T == 8
+  /* SysV: a native with more than 3 user arguments reads the stack slots (the
+   * args 6..10 of the widest native); the jit pads them with nil, so the frame
+   * must have room below rsp */
+  if (protoargs < 6) protoargs = 6;
+#endif
+  /* the widest call of this function: P, closure and self + the arguments are written below the
+   * stack pointer; only the nested protos' arities were counted, so a call with more arguments
+   * than any nested sub (9 arguments to a sub with none, a wide native) overwrote the frame.
+   * The arm jit passes self and the arguments of OP_CALL in the same outgoing area. */
   for (pos = 0; pos < PN_OP_LEN(f->asmb); pos++) {
     PN_OP op = PN_OP_AT(f->asmb, pos);
-    if (op.code == OP_CALL && op.b - op.a > protoargs)
-      protoargs = op.b - op.a;
+    if (op.code == OP_CALL && op.b - op.a + 2 > protoargs)
+      protoargs = op.b - op.a + 2;
   }
-#endif
   rsp = (need + protoargs) * sizeof(PN);
 
   target->stack(P, f, &asmb, rsp);
