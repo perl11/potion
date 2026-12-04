@@ -91,7 +91,12 @@ int asprintf (char **string_ptr, const char *format, ...);
 //
 // stack manipulation routines
 //
-#if POTION_X86 == POTION_JIT_TARGET
+#if defined(__aarch64__) || defined(_M_ARM64)
+// callcc saves no registers on aarch64 (continuations are x86 only)
+#define PN_SAVED_REGS 0
+#define POTION_ESP(p) __asm__("mov %0, sp" : "=r" (*p))
+#define POTION_EBP(p) __asm__("mov %0, x29" : "=r" (*p))
+#elif POTION_X86 == POTION_JIT_TARGET
 #if PN_SIZE_T == 8
 // preserve: rbx r12 r13 r14 r15. scratch: rax rcx rdx r8 r9 r10 r11.
 #define PN_SAVED_REGS 5
