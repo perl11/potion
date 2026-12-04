@@ -262,24 +262,26 @@ PN potion_table_values(Potion *P, PN cl, PN self) {
 ///\return new PNTable with all elements that pass the
 /// test implemented by the provided function.
 PN potion_table_filter(Potion *P, PN cl, PN self, PN block) {
-  vPN(Table) t =  (vPN(Table))potion_fwd(self);
-  DBG_CHECK_TYPE(t,PN_TTABLE);
+  DBG_CHECK_TYPE(potion_fwd(self),PN_TTABLE);
   int with_val = potion_sig_arity(P, PN_CLOSURE(block)->sig) >= 2;
   PN ret;
-  vPN(Table) t2 = (vPN(Table))potion_table_clone(P, cl, self);
+  PN t2 = potion_table_clone(P, cl, self);
   unsigned k;
-  for (k = kh_begin(t); k != kh_end(t); ++k)
+  /* the block may allocate and move the table: re-read it every step. Remove the
+     rejected keys by key: the clone has its own bucket layout */
+  for (k = kh_begin((vPN(Table))potion_fwd(self)); k != kh_end((vPN(Table))potion_fwd(self)); ++k) {
+    vPN(Table) t = (vPN(Table))potion_fwd(self);
     if (kh_exist(PN, t, k)) {
+      PN key = kh_key(PN, t, k);
       if (with_val)
-        ret = PN_CLOSURE(block)->method(P, block, cl, kh_key(PN, t, k),
-                                                      kh_val(PN, t, k));
+        ret = PN_CLOSURE(block)->method(P, block, cl, key, kh_val(PN, t, k));
       else
-        ret = PN_CLOSURE(block)->method(P, block, cl, kh_key(PN, t, k));
+        ret = PN_CLOSURE(block)->method(P, block, cl, key);
       if (!PN_TEST(ret))
-        kh_del(PN, t2, k);
+        potion_table_remove(P, PN_NIL, t2, key);
     }
-  PN_TOUCH(t2);
-  return (PN)t2;
+  }
+  return potion_fwd(t2);
 }
 
 // TUPLE - ordered lists, i.e. arrays in consecutive memory
