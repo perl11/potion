@@ -53,7 +53,6 @@
 /doc/html
 /doc/latex
 /doc/footer.inc
-/README.md
 /tools/bisect*.sh
 /MANIFEST
 /mcc.sh

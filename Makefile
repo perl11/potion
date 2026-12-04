@@ -1,5 +1,5 @@
 # posix (linux, bsd, osx, solaris) + mingw with gcc/clang only
-.SUFFIXES: .y .c .i .o .opic .textile .html
+.SUFFIXES: .y .c .i .o .opic .md .html
 .PHONY: all default bins libs pn static usage config clean doc rebuild check test bench tarball dist \
         examples release deploy install grammar doxygen website testable
 .NOTPARALLEL: test
@@ -72,8 +72,8 @@ OBJS = o
 ifneq (${FPIC},)
   OBJS += ${OPIC}
 endif
-DOC = doc/start.textile doc/glossary.textile
-DOCHTML = ${DOC:.textile=.html}
+DOC = doc/start.md doc/glossary.md
+DOCHTML = ${DOC:.md=.html}
 LIBPNA_AWAY = if [ -f lib/libpotion.a ]; then mv lib/libpotion.a lib/libpotion.a.tmp; fi
 LIBPNA_BACK = if [ -f lib/libpotion.a.tmp ]; then mv lib/libpotion.a.tmp lib/libpotion.a; fi
 
@@ -494,15 +494,15 @@ release: dist
 deploy: release
 	+$(MAKE) -f dist.mak $@ PREFIX="${PREFIX}"
 
-%.html: %.textile
+%.html: %.md
 	@${ECHO} DOC $@
-	@${ECHO} "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Transitional//EN\" \"DTD/xhtml1-transitional.dtd\">" > $@
-	@${ECHO} "<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">" >> $@
-	@${ECHO} "<head><meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8\" />" >> $@
+	@${ECHO} "<!DOCTYPE html>" > $@
+	@${ECHO} "<html lang=\"en\">" >> $@
+	@${ECHO} "<head><meta charset=\"utf-8\" />" >> $@
 	@${ECHO} "<style type=\"text/css\">@import 'doc.css';</style>" >> $@
 	@${ECHO} "<div id='potion'><img src='potion-1.png' /></div>" >> $@
 	@${ECHO} "</head><body><div id='central'>" >> $@
-	@redcloth $< >> $@
+	@pandoc -f gfm -t html $< >> $@
 	@${ECHO} "</div></body></html>" >> $@
 
 MANIFEST:
@@ -525,7 +525,6 @@ doxygen: ${DOCHTML} doc/html/files.html
 	@${ECHO} DOXYGEN -f core lib
 	@${DOXY_PRE}
 	@doxygen doc/Doxyfile
-	-@${DOXY_POST}
 doc/html/index.hhp: doc/html/files.html doc/Doxyfile.chm
 	@${ECHO} DOXYGEN doc/html/index.hhp
 	@${DOXY_PRE}
@@ -540,9 +539,8 @@ doc/html/files.html: ${SRC} doc/Doxyfile doc/footer.sh Makefile
 	@${DOXY_PRE}
 	-rm -rf doc/html/*
 	@doxygen doc/Doxyfile 2>&1 |egrep -v "  parameter 'P|self|cl'"
-	-@${DOXY_POST}
 
-# perl11.org admins only. requires: doxygen redcloth global
+# perl11.org admins only. requires: doxygen pandoc global
 website:
 	test -d ${WEBSITE} || exit
 	@$(MAKE) doxygen
