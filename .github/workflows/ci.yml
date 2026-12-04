@@ -73,4 +73,4 @@ jobs:
       with:
         submodules: recursive
         fetch-depth: 0
-    - run: make check
+    - run: make check CC=gcc
