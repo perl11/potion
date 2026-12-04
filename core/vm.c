@@ -434,6 +434,11 @@ PN_F potion_jit_proto(Potion *P, PN proto) {
   target->finish(P, f, &asmb);
 
   fn = (u8*)PN_ALLOC_FUNC(asmb->len);
+  /* PN_ALLOC_FUNC (mmap PROT_WRITE|PROT_EXEC) fails on kernels that enforce W^X
+   * (NetBSD): fail with a diagnosable error instead of copying into NULL */
+  if (fn == NULL)
+    potion_fatal("JIT code allocation failed (W^X kernel enforcement?) "
+                 "-- rebuild with JIT disabled or run with -B/--bytecode");
 #if defined(JIT_DEBUG)
   if (P->flags & DEBUG_JIT) {
     #include "vm-dis.c"
