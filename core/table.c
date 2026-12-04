@@ -330,8 +330,11 @@ PN potion_tuple_push(Potion *P, PN tuple, PN value) {
   vPN(Tuple) t = PN_GET_TUPLE(tuple);
   DBG_CHECK_TUPLE(t);
   if (t->len >= t->alloc) {
-    PN_REALLOC(t, PN_TTUPLE, struct PNTuple, sizeof(PN) * (t->len * 2)); // overalloc by 2 times
-    t->alloc = t->len * 2;
+    /* geometric growth: an empty tuple (alloc 0) did not grow at all, and +3 per
+       push made big lists quadratic */
+    PN_SIZE grow = t->alloc * 2 + 3;
+    PN_REALLOC(t, PN_TTUPLE, struct PNTuple, sizeof(PN) * grow);
+    t->alloc = grow;
   }
   t->set[t->len] = value;
   t->len++;
@@ -579,6 +582,7 @@ PN potion_tuple_string(Potion *P, PN cl, PN self) {
 PN potion_tuple_pop(Potion *P, PN cl, PN self) {
   vPN(Tuple) t = PN_GET_TUPLE(self);
   DBG_CHECK_TUPLE(t);
+  if (t->len == 0) return PN_NIL; /* pop of an empty list */
   PN obj = t->set[t->len - 1];
   PN_REALLOC(t, PN_TTUPLE, struct PNTuple, sizeof(PN) * (t->len - 1));
   t->len--;
@@ -615,8 +619,9 @@ PN potion_tuple_unshift(Potion *P, PN cl, PN self, PN value) {
   vPN(Tuple) t = PN_GET_TUPLE(self);
   DBG_CHECK_TUPLE(t);
   if (t->len >= t->alloc) {
-    PN_REALLOC(t, PN_TTUPLE, struct PNTuple, sizeof(PN) * (t->alloc + 3)); // overalloc by 2
-    t->alloc += 3;
+    PN_SIZE grow = t->alloc * 2 + 3;
+    PN_REALLOC(t, PN_TTUPLE, struct PNTuple, sizeof(PN) * grow);
+    t->alloc = grow;
   }
   PN_MEMMOVE_N(&t->set[1], &t->set[0], PN, t->len);
   t->set[0] = value;
@@ -627,13 +632,13 @@ PN potion_tuple_unshift(Potion *P, PN cl, PN self, PN value) {
 
 ///\memberof PNTuple
 /// "shift" method. remove first element and return it
-///\param value PN
-///\return PNTuple
+///\return the first element PN
 PN potion_tuple_shift(Potion *P, PN cl, PN self) {
   vPN(Tuple) t = PN_GET_TUPLE(self);
   DBG_CHECK_TUPLE(t);
+  if (t->len == 0) return PN_NIL; /* shift of an empty list */
   PN obj = t->set[0];
-  PN_MEMMOVE_N(&t->set[0], &t->set[1], PN, t->len);
+  PN_MEMMOVE_N(&t->set[0], &t->set[1], PN, t->len - 1);
   PN_REALLOC(t, PN_TTUPLE, struct PNTuple, sizeof(PN) * (t->len - 1));
   t->len--;
   PN_TOUCH(self);
