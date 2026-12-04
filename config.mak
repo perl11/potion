@@ -344,7 +344,7 @@ core/config.h: config.inc core/version.h tools/config.sh config.mak
 	@${MAKE} -s -f config.mak config.h.echo >> core/config.h
 
 # works now also when when git is not available
-core/version.h: $(shell git show-ref HEAD | ${SED} "s,^.* ,.git/,g")
+core/version.h: $(wildcard $(shell git show-ref HEAD | ${SED} "s,^.* ,.git/,g"))
 	@${ECHO} MAKE $@
 	POTION_MAJOR=${POTION_MAJOR} POTION_MINOR=${POTION_MINOR} SED=${SED} \
 	  tools/version.sh ${ECHO}

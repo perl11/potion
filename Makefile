@@ -151,7 +151,7 @@ config.inc: tools/config.sh config.mak
 core/config.h: config.inc core/version.h tools/config.sh config.mak
 	@${MAKE} -s -f config.mak $@
 
-core/version.h: config.mak $(shell git show-ref HEAD | ${SED} "s,^.* ,.git/,g")
+core/version.h: config.mak $(wildcard $(shell git show-ref HEAD | ${SED} "s,^.* ,.git/,g"))
 	@${MAKE} -s -f config.mak $@
 
 grammar: tools/greg.y
