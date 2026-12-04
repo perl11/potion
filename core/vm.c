@@ -420,14 +420,27 @@ PN_F potion_jit_proto(Potion *P, PN proto) {
 #endif
 
 // TODO: support str1 < str2, or list1 < list2? (i.e. call the cmp method)
-#define PN_VM_NUMCMP(cmp)					  \
+#define PN_VM_NUMCMP(cmp, fn)					  \
   if (PN_IS_INT(reg[op.a]) && PN_IS_INT(reg[op.b]))		  \
-    reg[op.a] = PN_BOOL(reg[op.a] cmp reg[op.b]);		  \
+    reg[op.a] = PN_BOOL(PN_INT(reg[op.a]) cmp PN_INT(reg[op.b])); \
   else {                                                          \
-    PN_CHECK_NUM(reg[op.a]);                                      \
-    PN_CHECK_NUM(reg[op.b]);                                      \
-    reg[op.a] = PN_BOOL(PN_DBL(reg[op.a]) cmp PN_DBL(reg[op.b])); \
+    reg[op.a] = fn(P, reg[op.a], reg[op.b]);                      \
+    if (PN_TYPE(reg[op.a]) == PN_TERROR) return reg[op.a];        \
   }
+
+/* Slow path of lt/lte/gt/gte for a non-integer operand, shared by the VM,
+   the jits (which only inline the int/int case) and compiled C: doubles
+   compare by value, other types are a type error (not a segfault). */
+#define POTION_VM_NUMCMP_FN(name, cmp)				\
+PN potion_vm_##name(Potion *P, PN a, PN b) {			\
+  PN_CHECK_NUM(a);						\
+  PN_CHECK_NUM(b);						\
+  return PN_BOOL(PN_DBL(a) cmp PN_DBL(b));			\
+}
+POTION_VM_NUMCMP_FN(lt, <)
+POTION_VM_NUMCMP_FN(lte, <=)
+POTION_VM_NUMCMP_FN(gt, >)
+POTION_VM_NUMCMP_FN(gte, >=)
 
 #define PN_VM_CMP(cmp) reg[op.a] = cmp ? potion_vm_eq(P,  reg[op.a], reg[op.b]) \
                                        : potion_vm_neq(P, reg[op.a], reg[op.b]);
@@ -790,16 +803,16 @@ reentry:
 	   PN_VM_CMP(1))
       CASE(LT,
            DBG_t("\t; %s<%s", STRINGIFY(reg[op.a]), STRINGIFY(reg[op.b]));
-	   PN_VM_NUMCMP(<))
+	   PN_VM_NUMCMP(<, potion_vm_lt))
       CASE(LTE,
 	   DBG_t("\t; %s<=%s", STRINGIFY(reg[op.a]), STRINGIFY(reg[op.b]));
-	   PN_VM_NUMCMP(<=))
+	   PN_VM_NUMCMP(<=, potion_vm_lte))
       CASE(GT,
 	   DBG_t("\t; %s>%s", STRINGIFY(reg[op.a]), STRINGIFY(reg[op.b]));
-	   PN_VM_NUMCMP(>))
+	   PN_VM_NUMCMP(>, potion_vm_gt))
       CASE(GTE,
 	   DBG_t("\t; %s>=%s", STRINGIFY(reg[op.a]), STRINGIFY(reg[op.b]));
-	   PN_VM_NUMCMP(>=))
+	   PN_VM_NUMCMP(>=, potion_vm_gte))
       CASE(BITN,
 	   reg[op.a] = PN_IS_INT(reg[op.b]) ? PN_NUM(~PN_INT(reg[op.b])) : potion_obj_bitn(P, reg[op.b]))
       CASE(BITL, PN_VM_MATH2(bitl, <<))
