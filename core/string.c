@@ -23,11 +23,17 @@ void potion_add_str(Potion *P, PN s) {
   PN_QUICK_FWD(struct PNTable *, P->strings);
 }
 
-PN potion_lookup_str(Potion *P, const char *str) {
+PN potion_lookup_strn(Potion *P, const char *str, size_t len) {
   vPN(Table) t = P->strings;
-  unsigned k = kh_get(str, t, str);
+  struct PNStrKey key;
+  unsigned k;
+  key.s = str; key.len = len;
+  k = kh_get(str, t, &key);
   if (k != kh_end(t)) return kh_key(str, t, k);
   return PN_NIL;
+}
+PN potion_lookup_str(Potion *P, const char *str) {
+  return potion_lookup_strn(P, str, strlen(str));
 }
 
 PN potion_str(Potion *P, const char *str) {
@@ -52,11 +58,8 @@ PN potion_str2(Potion *P, char *str, size_t len) {
   assert(len < 0x10000000);
   PN_MEMCPY_N(s->chars, str, char, len);
   s->chars[len] = '\0';
-  /* the intern table compares C strings: a string with an embedded NUL byte is not interned (it would
-   * collapse into the string up to its first NUL), it is a plain, fresh object of its own length */
-  if (memchr(s->chars, 0, len) != NULL) return (PN)s;
 
-  exist = potion_lookup_str(P, s->chars);
+  exist = potion_lookup_strn(P, s->chars, s->len);
   if (exist == PN_NIL) {
     potion_add_str(P, (PN)s);
     exist = (PN)s;
@@ -73,7 +76,7 @@ PN potion_strcat(Potion *P, char *str, char *str2) {
   PN_MEMCPY_N(s->chars+len, str2, char, len2);
   s->chars[len+len2] = '\0';
   s->len = len+len2;
-  exist = potion_lookup_str(P, s->chars);
+  exist = potion_lookup_strn(P, s->chars, s->len);
   if (exist == PN_NIL) {
     potion_add_str(P, (PN)s);
     exist = (PN)s;
@@ -421,7 +424,9 @@ static PN potion_bytes_length(Potion *P, PN cl, PN self) {
 /// "string" method.
 // TODO: ensure it's UTF-8 data
 PN potion_bytes_string(Potion *P, PN cl, PN self) {
-  PN exist = potion_lookup_str(P, PN_STR_PTR(self = potion_fwd(self)));
+  PN exist;
+  self = potion_fwd(self);
+  exist = potion_lookup_strn(P, PN_STR_PTR(self), PN_STR_LEN(self));
   if (exist == PN_NIL) {
     PN_SIZE len = PN_STR_LEN(self);
     vPN(String) s = PN_ALLOC_N(PN_TSTRING, struct PNString, len + 1);
