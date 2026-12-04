@@ -20,6 +20,17 @@ v0.4
         * Fixed functions with more than 2047 constants: 64 bit ops, new .pnb format
         * Added a GC stress hook: build with -DPOTION_GCSTRESS, run with POTION_GCSTRESS=N
         * Fixed duplicate interned strings after a minor GC (big functions returned nil)
+        * Enabled the JIT method cache (x86, aarch64, ppc): it maps a method to its
+          bucket index, no GC pointers (from p2)
+        * Fixed <=> (OP_CMP) in the VM and JIT: sends cmp, -1/0/1 for numbers,
+          strings, tuples, nil and bools; 1.5 <=> 2 segfaulted
+        * Fixed tuple cmp, string cmp (always -1/0/1), lobby cmp recursion
+        * Fixed ivar lookup without the JIT (first/last ivars read as nil)
+        * Fixed table filter removing the wrong keys
+        * Fixed x86-64 JIT: return operand, wide calls (>8 args), deeply nested
+          calls, functions with more than 1024 ops, < <= > >= on nil
+        * Native methods get nil for omitted arguments (VM and JIT), not garbage
+        * Many GC write barrier and root fixes found with POTION_GCSTRESS
 
 v0.3	Sat Oct 17 10:42:49 CEST 2015 rurban v0.3-g7963cbc-1264
 

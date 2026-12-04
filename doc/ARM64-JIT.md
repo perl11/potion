@@ -5,8 +5,8 @@
 > control flow and the integer fast paths inline, the complex object
 > operations as calls into the same C functions the bytecode VM uses.
 > Apple Silicon uses `MAP_JIT`, write-protection toggles and explicit
-> instruction-cache flushes. The ivar cache is 32-bit clean and enabled;
-> the method cache is compiled only with `JIT_MCACHE`, as on x86.
+> instruction-cache flushes. The ivar cache and the method cache are
+> 32-bit clean and enabled, as on x86 and ppc.
 >
 > Targets: Linux aarch64 and macOS arm64. Linux aarch64 is tested by a
 > cross build run under `qemu-aarch64` (see Testing); macOS arm64 is not
@@ -148,8 +148,11 @@ function fails with `arm64 jit: branch out of range`.
 ### ivars and mcache
 
 `potion_ivars` JITs a lookup `PN ivfunc(PNUniq)` per class with ivars, and
-`JIT_MCACHE` (off by default, as on x86) a method cache
-`PN mcache(unsigned int)`. The `PNUniq` argument is 32 bit: AAPCS64 leaves
+`potion_vtable_mcache` a method cache `unsigned mcache(unsigned int)` per
+vtable, regenerated when a new method is defined. The method cache returns
+the khash bucket index of the method (or `PN_MCACHE_MISS`), never a GC
+pointer; `potion_lookup` verifies the key at that bucket. The `PNUniq`
+argument is 32 bit: AAPCS64 leaves
 the upper half of `x0` undefined, so both compare `w0` (`movz/movk w16;
 cmp w0, w16`).
 
