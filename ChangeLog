@@ -1,4 +1,17 @@
 v0.4
+        * aarch64: callcc continuations (also with gcc -mbranch-protection),
+          test/flow/callcc.pn and except.pn pass in -B and -X (from p2)
+        * x86 JIT: an assignment to a local captured by a closure keeps the
+          closure's box; integer add overflow promotes to a double (from p2)
+        * Numbers compare by value: 1 == 1.0, 2 cmp 1.5; + - * of integers
+          overflowing the tagged range give a double also in the number methods
+        * Nested ifs no longer clobber the condition of the enclosing if
+        * Added Source match, find, pattern (the AST tree matcher), Table delete
+          and exists, Tuple table, String size, exit(code) (from p2)
+        * Fixed "a" + 1, ord of a multi-byte string, string length with
+          embedded NULs, pop/shift of an empty list, load of a shared library
+          returning a bad value, the string of a big double, several GC
+          stale-pointer crashes (from p2)
         * Win64 (mingw64): pointer-wide PN and PN_INT, the x86-64 JIT with the
           Win64 calling convention, callcc (from p2)
         * doc: markdown only, html built with pandoc instead of redcloth
