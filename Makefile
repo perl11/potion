@@ -316,7 +316,14 @@ PATCH_PHLPAPI2 = sed -i -e"s,-lphlpapi2,-liphlpapi," 3rd/libuv/Makefile.am
 CROSSHOST = --host=$(shell ${CC} -v 2>&1 | sed -n 's/^Target: //p')
 else
 PATCH_PHLPAPI2 = echo
+# a cross compiler (e.g. CC=powerpc-linux-gnu-gcc): without --host libtool builds no
+# shared libuv, and aio.so ended up with undefined libuv symbols
+CCTARGET := $(shell ${CC} -dumpmachine 2>/dev/null)
+ifneq ($(firstword $(subst -, ,${CCTARGET})),$(shell uname -m))
+CROSSHOST = --host=${CCTARGET}
+else
 CROSSHOST =
+endif
 PWD = $(shell pwd)
 endif
 

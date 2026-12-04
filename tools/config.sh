@@ -117,7 +117,7 @@ elif [ "$2" = "jit" ]; then
   if [ "$JIT_X86$MINGW_GCC" != "" -o "$JIT_I686" != "" -o "$JIT_AMD64" != "" ]; then
     echo "X86"
   elif [ "$JIT_PPC" != "" ]; then
-    echo "PPC"
+    : # the ppc jit (vm-ppc.c, 32-bit only) is incomplete: empty JIT_TARGET, JIT=0
   elif [ "$JIT_ARM" != "" ]; then
     echo "ARM"
   elif [ "$JIT_ARM32" != "" ]; then

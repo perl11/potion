@@ -59,6 +59,11 @@ while [ $pass -lt 3 ]; do
         else
 	    what=test/**/*.$EXT
         fi
+        # continuations (here, yield) exist only for x86, x86-64 and aarch64 (core/callcc.c)
+        case `$cmd -v` in
+          *platform=\'x86_64*|*platform=\'i?86*|*platform=\'amd64*|*platform=\'aarch64*|*platform=\'arm64*) ;;
+          *) what=`ls $what | grep -Ev "test/flow/(callcc|except)\.$EXT"` ;;
+        esac
         # an optional module that was not built: sqlite3 missing
         if [ ! -f lib/potion/database.so -a ! -f lib/potion/database.dll -a ! -f lib/potion/database.bundle ]; then
 	    what=`ls $what | grep -v "test/misc/database\.$EXT"`
