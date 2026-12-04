@@ -25,7 +25,6 @@ static inline PN pn_c_##name(Potion *P, PN x, PN y) { \
       return potion_double(P, PN_DBL(x) oper PN_DBL(y)); \
     return PN_NUM(z); \
   } \
-  PN_CHECK_NUM(x); PN_CHECK_NUM(y); \
   return potion_obj_##name(P, x, y); \
 }
 PN_C_MATH3(add, +, add)
@@ -36,7 +35,6 @@ PN_C_MATH3(mult, *, mul)
 #define PN_C_MATH2(name, oper) \
 static inline PN pn_c_##name(Potion *P, PN x, PN y) { \
   if (PN_IS_INT(x) && PN_IS_INT(y)) return PN_NUM(PN_INT(x) oper PN_INT(y)); \
-  PN_CHECK_NUM(x); PN_CHECK_NUM(y); \
   return potion_obj_##name(P, x, y); \
 }
 PN_C_MATH2(div, /)
