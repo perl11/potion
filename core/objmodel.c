@@ -17,28 +17,27 @@
 PN potion_closure_new(Potion *P, PN_F meth, PN sig, PN_SIZE extra) {
   PN_SIZE i; PN cr;
   vPN(Closure) c = PN_ALLOC_N(PN_TCLOSURE, struct PNClosure, extra * sizeof(PN));
+  /* initialize before anything can allocate: a gc then marks this closure (it is on the stack) */
   c->method = meth;
+  c->sig = PN_NIL;
+  c->extra = extra;
+  for (i = 0; i < extra; i++)
+    c->data[i] = PN_NIL;
   if (PN_IS_TUPLE(sig) && PN_TUPLE_LEN(sig) > 0) {
     c->sig = sig;
     c->arity = potion_sig_arity(P, sig);
     c->minargs = potion_sig_minargs(P, sig);
   } else {
-    c->sig = PN_NIL;
     c->arity = 0;
     c->minargs = 0;
   }
-  c->extra = extra;
-  for (i = 0; i < c->extra; i++)
-    c->data[i] = PN_NIL;
   cr = (PN)c;
   return cr;
 }
 
 /**\memberof PNClosure
- "send" method, call a method on self by name
- \param self
- \param method
- \return the result of the method call */
+ "code" method
+ \return the PNProto of a closure with extra data, else PN_NIL */
 PN potion_closure_code(Potion *P, PN cl, PN self) {
   if (PN_CLOSURE(self)->extra > 0 && PN_IS_PROTO(PN_CLOSURE(self)->data[0])) 
     return PN_CLOSURE(self)->data[0];
