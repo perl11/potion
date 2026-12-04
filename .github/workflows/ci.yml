@@ -57,24 +57,15 @@ jobs:
     - name: install ppc cross
       run: |
         sudo apt-get update
-        sudo apt-get install -y --no-install-recommends qemu gcc-powerpc-linux-gnu libc6-dev-powerpc-cross
+        sudo apt-get install -y --no-install-recommends qemu-user qemu-user-binfmt gcc-powerpc-linux-gnu libc6-dev-powerpc-cross
     - run: make check CC="powerpc-linux-gnu-gcc"
   aarch64:
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
+    # a native arm64 runner: gcc segfaulted under the emulated run-on-arch container
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
     steps:
     - uses: actions/checkout@v4
       with:
         submodules: recursive
         fetch-depth: 0
-    - uses: uraimo/run-on-arch-action@v2.8.1
-      name: check on aarch64
-      id: runcmd
-      with:
-        arch: aarch64
-        githubToken: ${{ github.token }}
-        distro: ubuntu_latest
-        install: |
-          apt-get update -q -y
-          apt-get install -y make gcc grep
-        run: make check
+    - run: make check
