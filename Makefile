@@ -4,7 +4,7 @@
         examples release deploy install grammar doxygen website testable
 .NOTPARALLEL: test
 
-SRC = core/asm.c core/ast.c core/compile.c core/contrib.c core/gc.c core/internal.c core/lick.c core/mt19937ar.c core/number.c core/objmodel.c core/primitive.c core/string.c core/syntax.c core/syntaxobj.c core/table.c core/vm.c
+SRC = core/asm.c core/ast.c core/compile.c core/compile-c.c core/contrib.c core/gc.c core/internal.c core/lick.c core/mt19937ar.c core/number.c core/objmodel.c core/primitive.c core/string.c core/syntax.c core/syntaxobj.c core/table.c core/vm.c
 PLIBS = readline buffile aio database pcre
 PLIBS_SRC = lib/aio.c lib/buffile.c lib/database.c lib/pcre.c lib/readline/readline.c lib/readline/linenoise.c
 GREGCFLAGS = -O3 -DNDEBUG
@@ -192,6 +192,8 @@ $(foreach o,${OBJS},core/asm.${o} ): core/asm.c core/potion.h core/config.h core
 $(foreach o,${OBJS},core/ast.${o} ): core/ast.c core/potion.h core/config.h core/internal.h core/ast.h
 $(foreach o,${OBJS},core/compile.${o} ): core/compile.c core/potion.h core/config.h core/internal.h \
  core/ast.h core/opcodes.h core/asm.h
+$(foreach o,${OBJS},core/compile-c.${o} ): core/compile-c.c core/compile-c.h core/potion.h core/config.h \
+ core/internal.h core/opcodes.h core/asm.h core/table.h core/khash.h
 $(foreach o,${OBJS},core/contrib.${o} ): core/contrib.c core/config.h
 $(foreach o,${OBJS},core/file.${o} ): core/file.c core/potion.h core/config.h core/internal.h \
  core/table.h core/khash.h
@@ -439,6 +441,12 @@ bench: test/api/gc-bench${EXE} pn
 check: test
 test: pn libs test/api/potion-test${EXE} test/api/gc-test${EXE}
 	test/runtests.sh -q
+	+$(MAKE) -s test.compile-c
+
+.PHONY: test.compile-c
+test.compile-c: bin/potion${EXE} lib/libpotion${DLL} lib/libpotion.a
+	POTION_CC="${CC}" POTION_CFLAGS="${CFLAGS}" POTION_LDFLAGS="${LDFLAGS}" POTION_LIBPTH="${LIBPTH}" \
+	  POTION_INCS="${INCS}" POTION_LOADEXT="${LOADEXT}" test/compile-c.sh
 
 # emacs flymake-mode
 check-syntax:

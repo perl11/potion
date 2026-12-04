@@ -143,6 +143,8 @@ PN potion_delegated(Potion *P, PN closure, PN self) {
 
 PN potion_call(Potion *P, PN cl, PN_SIZE argc, PN * volatile argv) {
   vPN(Closure) c = PN_CLOSURE(cl);
+  if (c && c->method == (PN_F)potion_c_proto) /* any arity, defaults filled */
+    return potion_c_call(P, cl, argc, argv);
   if (!c || !c->method) {
     //return PN_NIL;
     return potion_error(P, PN_STR("Error: Empty closure or method"), 0, 0, 0);

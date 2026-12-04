@@ -1,4 +1,8 @@
 v0.4
+        * Added the C backend --compile=c (program or -DPOTION_MODULE module)
+          and --compile=exe (embedded bytecode), from p2. potion --compile
+          exits with 1 on failure. load: dots in parent directories are no
+          extensions, the initializer name is sanitized.
         * Added Syntax objects: Syntax potion, Syntax compile(name, greg-source),
           parse, parsefile (from p2).
         * Added the pcre library: PCRE2 regular expressions (bundled 3rd/pcre).

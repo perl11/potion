@@ -1053,6 +1053,7 @@ PN potion_source_compile(Potion *P, PN cl, PN self, PN source, PN sig) {
     default: return PN_NIL; // TODO: error
   }
   f = PN_ALLOC(PN_TPROTO, struct PNProto);
+  f->cfunc = NULL;
   f->source = source;
   f->stack = PN_NUM(1);
   f->protos = PN_TUP0();
@@ -1082,6 +1083,7 @@ PN potion_source_compile(Potion *P, PN cl, PN self, PN source, PN sig) {
 PN potion_proto_clone(Potion *P, PN cl, PN self) {
   vPN(Proto) f = (struct PNProto *)self;
   vPN(Proto) n = PN_ALLOC(PN_TPROTO, struct PNProto);
+  n->cfunc = f->cfunc;
   PN PN_clone = PN_STR("clone");
   PNAsm * volatile asmb;
   PN len;
@@ -1147,6 +1149,7 @@ PN potion_proto_load(Potion *P, PN up, u8 pn, u8 **ptr) {
   PN len = 0;
   PNAsm * volatile asmb = NULL;
   vPN(Proto) f = PN_ALLOC(PN_TPROTO, struct PNProto);
+  f->cfunc = NULL;
   // TODO extern protos
   f->name = READ_CONST(pn, *ptr);
   f->source = READ_CONST(pn, *ptr);
@@ -1249,6 +1252,8 @@ long potion_proto_dumpbc(Potion *P, PN proto, PN out, long pos) {
 /// dump to bytecode
 // Low TODO: dump to a stream (if we have not enough memory)
 PN potion_source_dumpbc(Potion *P, PN cl, PN proto, PN options) {
+  if (PN_PROTO(proto)->cfunc)
+    return potion_error(P, potion_str(P, "C-compiled prototypes cannot be serialized as bytecode"), 0, 0, 0);
   PN pnb = potion_bytes(P, 8192);
   struct PNBHeader h;
   DBG_c("compile bc\n");
@@ -1267,26 +1272,31 @@ PN potion_source_dumpbc(Potion *P, PN cl, PN proto, PN options) {
 /// dump (compiler) methods, default "bc". loads compile-"backend" extension.
 ///\param backend PNString - load a compile-"backend" module and call its dump"backend" method
 ///\param options optional PNString
-/// TODO: serializable ascii, c, exe, jvm, .net
+/// TODO: serializable ascii, jvm, .net
 PN potion_source_dump(Potion *P, PN cl, PN self, PN backend, PN options) {
-  if (backend == PN_STRN("bc", 2))
+  if (backend == PN_NIL || backend == PN_STRN("bc", 2)) {
+    if (PN_TYPE(self) == PN_TSOURCE)
+      self = potion_source_compile(P, cl, self, PN_NIL, PN_NIL);
     return potion_source_dumpbc(P, cl, self, options);
+  }
+  PN_CHECK_STR(backend);
 #ifndef SANDBOX
-  char *cb = PN_STR_PTR(backend);
-  if (potion_load(P, P->lobby, self, potion_strcat(P, "compile/", cb))) {
-    DBG_c("loaded compile/%s\n", cb);
-    DBG_c("Source dump%s(%s)\n", cb, PN_IS_STR(options) ? PN_STR_PTR(options) : "");
-    return potion_send(self, potion_strcat(P, "dump", cb), options);
-  } else {
-    fprintf(stderr, "** failed loading the compile/%s module\n", cb);
+  PN module = potion_strcat(P, "compile/", PN_STR_PTR(backend));
+  PN loaded = potion_load(P, P->lobby, self, module);
+  if (!loaded || PN_TYPE(loaded) == PN_TERROR) {
+    fprintf(stderr, "** failed loading the compile/%s module\n", PN_STR_PTR(backend));
     return PN_NIL;
   }
+  DBG_c("Source dump%s(%s)\n", PN_STR_PTR(backend), PN_IS_STR(options) ? PN_STR_PTR(options) : "");
+  return potion_send(self, potion_strcat(P, "dump", PN_STR_PTR(backend)), options);
 #else
   potion_fatal("external compilers disabled with SANDBOX");
 #endif
 }
 
 PN potion_run(Potion *P, PN code, int jit) {
+  if (PN_PROTO(code)->cfunc)
+    return potion_c_run(P, code, P->lobby, PN_NIL, 0, NULL);
 #ifndef POTION_JIT_TARGET
   if (jit) {
     fprintf(stderr, "** potion not compiled with JIT\n");
@@ -1311,6 +1321,18 @@ PN potion_eval(Potion *P, PN bytes) {
   return potion_run(P, code, P->flags & EXEC_JIT);
 }
 
+/* lib/potion/compile/{c,exe}.pn install the native emitters on Source and Proto */
+static PN potion_compile_c_install(Potion *P, PN cl, PN self) {
+  potion_method(PN_VTABLE(PN_TSOURCE), "dumpc", potion_source_emitc, "|options=S");
+  potion_method(PN_VTABLE(PN_TPROTO), "dumpc", potion_source_emitc, "|options=S");
+  return PN_TRUE;
+}
+static PN potion_compile_exe_install(Potion *P, PN cl, PN self) {
+  potion_method(PN_VTABLE(PN_TSOURCE), "dumpexe", potion_source_emitexe, "|options=S");
+  potion_method(PN_VTABLE(PN_TPROTO), "dumpexe", potion_source_emitexe, "|options=S");
+  return PN_TRUE;
+}
+
 void potion_compiler_init(Potion *P) {
   PN pro_vt = PN_VTABLE(PN_TPROTO);
   PN src_vt = PN_VTABLE(PN_TSOURCE);
@@ -1318,6 +1340,10 @@ void potion_compiler_init(Potion *P) {
   potion_method(pro_vt, "tree", potion_proto_tree, 0);
   potion_method(pro_vt, "string", potion_proto_string, 0);
   potion_method(pro_vt, "clone", potion_proto_clone, 0);
+  potion_method(pro_vt, "dump", potion_source_dump, "backend=S|options=S");
+  potion_method(pro_vt, "dumpbc", potion_source_dumpbc, "|options=S");
+  potion_method(P->lobby, "compile_c", potion_compile_c_install, 0);
+  potion_method(P->lobby, "compile_exe", potion_compile_exe_install, 0);
   potion_method(src_vt, "compile", potion_source_compile, "source=a,sig=u");
   potion_method(src_vt, "dump", potion_source_dump, "backend=S|options=S");
   potion_method(src_vt, "dumpbc", potion_source_dumpbc, "|options=S");
