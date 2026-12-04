@@ -165,6 +165,17 @@ char *potion_find_file(Potion *P, char *str, PN_SIZE str_len) {
   return result;
 }
 
+/// dlopen the library found by potion_find_file. A library that is found but
+/// cannot be loaded (an unresolved symbol, ...) is reported.
+void *potion_dlopen_find(Potion *P, char *str) {
+  char *path = potion_find_file(P, str, 0);
+  void *h = path ? dlopen(path, RTLD_LAZY) : NULL;
+  if (path && !h)
+    fprintf(stderr, "** error loading %s: %s\n", path, dlerror());
+  free(path);
+  return h;
+}
+
 PN potion_load(Potion *P, PN cl, PN self, PN file) {
   if (!file && PN_IS_STR(self))
     file = self;
