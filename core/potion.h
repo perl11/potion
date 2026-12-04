@@ -688,6 +688,12 @@ struct Potion_State {
   PN input, source;        ///< parser input and output (AST)
   int yypos;               ///< parser buffer position
   PNAsm * volatile pbuf;   ///< parser buffer
+  struct PNParseRoot {     ///< GC roots of the running greg parses, innermost first
+    PN *ss;                ///<   &G->ss,
+    PN **vals;             ///<   &G->vals (realloc'ed),
+    int *nvals;            ///<   &G->valslen
+    struct PNParseRoot *prev; ///< enclosing parse (a load inside an action)
+  } *parse_roots;          ///< NULL when not parsing.
   PN line;                 ///< currently parsed line (for debug)
   PN_SIZE fileno;          ///< currently parsed file
   PN unclosed;             ///< used by parser for named block endings

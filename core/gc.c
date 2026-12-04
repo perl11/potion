@@ -108,7 +108,19 @@ PN_SIZE potion_mark_stack(Potion *P, int type) {
 #endif
   DBG_Gv(P,"mark_stack (%p -> %p = %ld, type=%d)\n", start, end, n, type);
   if (n <= 0) return 0;
-  return pngc_mark_array(P, start, n, type);
+  {
+    PN_SIZE r = pngc_mark_array(P, start, n, type);
+    /* values held by a running greg parse (not on the C stack) */
+    struct PNParseRoot *pr;
+    for (pr = P->parse_roots; pr; pr = pr->prev) {
+      if (pr->vals && *pr->vals)
+        r += pngc_mark_array(P, (_PN *)*pr->vals, *pr->nvals, type);
+      if (pr->ss)
+        r += pngc_mark_array(P, (_PN *)pr->ss, 1, type);
+    }
+    r += pngc_mark_array(P, (_PN *)&P->pbuf, 1, type);
+    return r;
+  }
 }
 
 void *pngc_page_new(int *sz, const char exec) {

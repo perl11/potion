@@ -381,6 +381,7 @@ arg-sep = '.' -         { SRC_TPL1(PN_NUM('.')) } #x,y... ignore rest
 
 PN potion_parse(Potion *P, PN code, char *filename) {
   GREG *G = YY_NAME(parse_new)(P);
+  struct PNParseRoot root;
   int oldyypos = P->yypos;
   PN oldinput = P->input;
   PN oldsource = P->source;
@@ -393,6 +394,10 @@ PN potion_parse(Potion *P, PN code, char *filename) {
 #endif
 
   G->filename = filename;
+  /* the gc moves the values the actions keep in the malloc'd greg stacks: they are roots */
+  root.ss = &G->ss; root.vals = &G->vals; root.nvals = &G->valslen;
+  root.prev = P->parse_roots;
+  P->parse_roots = &root;
   P->fileno = PN_PUT(pn_filenames, PN_STR(filename));
 
   if (!YY_NAME(parse)(G) || ((struct PNSource *)(P->source))->part != AST_CODE) {
@@ -402,6 +407,7 @@ PN potion_parse(Potion *P, PN code, char *filename) {
     fprintf(stderr, "%s", s->chars);
     P->source = PN_NIL;
   }
+  P->parse_roots = root.prev;
   YY_NAME(parse_free)(G);
 
   code = P->source;
@@ -443,6 +449,7 @@ PN potion_sig(Potion *P, char *fmt) {
   if (fmt[0] == '\0') return PN_FALSE; // empty signature, no args
 
   GREG *G = YY_NAME(parse_new)(P);
+  struct PNParseRoot root;
   int oldyypos = P->yypos;
   PN oldinput = P->input;
   PN oldsource = P->source;
@@ -454,8 +461,12 @@ PN potion_sig(Potion *P, char *fmt) {
   yydebug = P->flags;
 #endif
 
+  root.ss = &G->ss; root.vals = &G->vals; root.nvals = &G->valslen;
+  root.prev = P->parse_roots;
+  P->parse_roots = &root;
   if (!YY_NAME(parse_from)(G, yy_sig))
     YY_ERROR("** Syntax error in signature");
+  P->parse_roots = root.prev;
   YY_NAME(parse_free)(G);
 
   out = P->source;
