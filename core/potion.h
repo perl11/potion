@@ -766,6 +766,19 @@ static inline void potion_gc_update(Potion *P, PN x) {
     potion_garbagecollect(P, POTION_PAGESIZE, 0);
 }
 
+/// the same without collecting: potion_gc_realloc's new object still has the size fields of the old
+/// one (the caller grows it afterwards), a collection there would copy it truncated and the caller
+/// would write past the copy. The collection happens at the next allocation instead.
+static inline void potion_gc_update_nogc(Potion *P, PN x) {
+  struct PNMemory *M = P->mem;
+  if ((x > (PN)M->birth_lo && x < (PN)M->birth_hi && (x < (PN)M || x >= (PN)M->protect)) ||
+      x == (PN)M->birth_storeptr[1] ||
+      x == (PN)M->birth_storeptr[2] ||
+      x == (PN)M->birth_storeptr[3])
+       return;
+  *(M->birth_storeptr--) = (void *)x;
+}
+
 static inline void *potion_gc_realloc(Potion *P, PNType vt, struct PNObject * volatile obj, PN_SIZE sz) {
   void *dst = 0;
   PN_SIZE oldsz = 0;
@@ -782,7 +795,7 @@ static inline void *potion_gc_realloc(Potion *P, PNType vt, struct PNObject * vo
     ((struct PNFwd *)obj)->fwd = POTION_FWD;
     ((struct PNFwd *)obj)->siz = oldsz;
     ((struct PNFwd *)obj)->ptr = (PN)dst;
-    potion_gc_update(P, (PN)obj);
+    potion_gc_update_nogc(P, (PN)obj);
   }
 
   return dst;
