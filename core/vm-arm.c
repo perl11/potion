@@ -895,7 +895,13 @@ static void a64_uniq_cmp(Potion *P, PNAsm * volatile *asmp, PNUniq uniq) {
   A64(0x6b00001fu | (A64_IP0 << 16));                    /* cmp w0, w16 */
 }
 
-/* PN mcache(unsigned int uniq): the method closure, or nil (see JIT_MCACHE) */
+/* unsigned int mcache(unsigned int uniq): the khash bucket index of the method
+ * with this uniq, or PN_MCACHE_MISS. The uniq arrives in w0; the upper half of
+ * x0 is undefined (AAPCS64), so compare 32-bit. No GC pointers are embedded.
+ *   movz w16, #uniq_lo; movk w16, #uniq_hi, lsl #16
+ *   cmp  w0, w16; b.ne next; mov x0, #index; ret
+ *   next: ... ; mov x0, #MISS; ret
+ * a64_imm loads any bucket index, so a large table is not truncated. */
 void potion_arm_mcache(Potion *P, vPN(Vtable) vt, PNAsm * volatile *asmp) {
   unsigned k;
   for (k = kh_end(vt->methods); k > kh_begin(vt->methods); k--) {
@@ -903,12 +909,12 @@ void potion_arm_mcache(Potion *P, vPN(Vtable) vt, PNAsm * volatile *asmp) {
       size_t next;
       a64_uniq_cmp(P, asmp, PN_UNIQ(kh_key(PN, vt->methods, k - 1)));
       next = a64_fwd(P, asmp, 0x54000000u | A64_NE);     /* b.ne next */
-      a64_imm(P, asmp, 0, kh_val(PN, vt->methods, k - 1));
+      a64_imm(P, asmp, 0, k - 1);                        /* the bucket index */
       A64(A64_RET);
       a64_land(asmp, next);
     }
   }
-  a64_imm(P, asmp, 0, PN_NIL);
+  a64_imm(P, asmp, 0, PN_MCACHE_MISS);
   A64(A64_RET);
 }
 
