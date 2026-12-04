@@ -114,9 +114,8 @@ See `tools/mk-release.sh`
 `make test` will not work, you need to copy a make dist tarball
 to the machine and test it there.
 
-win64 is not supported yet. It uses a slighlty different ABI,
-cygwin64 misses pthread\_barrier\_t.
-and x86_64-w64-mingw32-gcc fails by creating a wrong `config.h`
+win64 (x86_64-w64-mingw32) works the same way, including the JIT and
+continuations. cygwin64 misses pthread\_barrier\_t.
 
 ## ~ building on bsd ~
 

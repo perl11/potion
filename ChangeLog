@@ -1,4 +1,6 @@
 v0.4
+        * Win64 (mingw64): pointer-wide PN and PN_INT, the x86-64 JIT with the
+          Win64 calling convention, callcc (from p2)
         * doc: markdown only, html built with pandoc instead of redcloth
         * Added the AArch64 (ARM64) JIT, from p2: Linux aarch64 and macOS arm64
           (MAP_JIT). See doc/ARM64-JIT.md. 32-bit arm runs the bytecode VM.

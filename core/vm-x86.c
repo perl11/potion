@@ -281,9 +281,9 @@ void potion_x86_debug() {
   __asm__ ("mov %%rbp, %0;"
            :"=r"(sp));
 #endif
-  printf("RAX = 0x%lx (0x%x)\n", rax, potion_type(rax));
-  printf("RCX = 0x%lx (0x%x)\n", rcx, potion_type(rcx));
-  printf("RDX = 0x%lx (0x%x)\n", rdx, potion_type(rdx));
+  printf("RAX = 0x%" PRIxPTR " (0x%x)\n", rax, potion_type(rax));
+  printf("RCX = 0x%" PRIxPTR " (0x%x)\n", rcx, potion_type(rcx));
+  printf("RDX = 0x%" PRIxPTR " (0x%x)\n", rdx, potion_type(rdx));
 #endif
 
   P = (Potion *)sp[2];
@@ -291,11 +291,11 @@ void potion_x86_debug() {
 
 again:
   n = 0;
-  rbp = (unsigned long *)*sp;
+  rbp = (_PN *)*sp;
   if (rbp > sp - 2 && sp[2] == (PN)P) {
-    printf("RBP = 0x%lx (0x%lx), SP = 0x%lx\n", (PN)rbp, *rbp, (PN)sp);
+    printf("RBP = 0x%" PRIxPTR " (0x%" PRIxPTR "), SP = 0x%" PRIxPTR "\n", (_PN)rbp, *rbp, (_PN)sp);
     while (sp < rbp) {
-      printf("STACK[%d] = 0x%lx (0x%x)\n", n++, *sp, PN_TYPE(*sp));
+      printf("STACK[%d] = 0x%" PRIxPTR " (0x%x)\n", n++, *sp, PN_TYPE(*sp));
       sp++;
     }
     goto again;

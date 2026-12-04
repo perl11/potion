@@ -433,8 +433,8 @@ PN_SIZE potion_type_size(Potion *P, const struct PNObject *ptr) {
 			 |DEBUG_GC
 #endif
 			 ))
-      fprintf(stderr, "** Invalid User Object 0x%lx vt: 0x%lx\n",
-	      (unsigned long)ptr, (unsigned long)ptr->vt);
+      fprintf(stderr, "** Invalid User Object %p vt: 0x%x\n",
+	      (void *)ptr, (unsigned)ptr->vt);
       return 0;
     }
     goto done_1;
