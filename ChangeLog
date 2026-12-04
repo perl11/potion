@@ -17,6 +17,7 @@ v0.4
         * Fixed bytecode VM math ops on non-number objects (-B)
         * Fixed native closure dispatch on Apple arm64 (call with fixed arity)
         * Fixed bytecode VM frame corruption in recursive calls with default args
+        * Fixed functions with more than 2047 constants: 64 bit ops, new .pnb format
 
 v0.3	Sat Oct 17 10:42:49 CEST 2015 rurban v0.3-g7963cbc-1264
 
