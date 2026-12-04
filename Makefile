@@ -65,6 +65,11 @@ else
 LIBUV = lib/libuv${DLL}
 endif
 EXTLIBDEPS = ${LIBUV}
+# the database module needs sqlite3 (none for the cross targets of the CI)
+ifneq ($(shell tools/config.sh "${CC}" lib -lsqlite3 sqlite3.h),1)
+PLIBS := $(filter-out database,${PLIBS})
+PLIBS_SRC := $(filter-out lib/database.c,${PLIBS_SRC})
+endif
 DYNLIBS = $(foreach m,${PLIBS},lib/potion/$m${LOADEXT})
 PLIBS_OBJ = ${PLIBS_SRC:.c=.${OPIC}}
 PLIBS_OBJS = ${PLIBS_SRC:.c=.o}

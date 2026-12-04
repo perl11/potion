@@ -57,6 +57,10 @@ while [ $pass -lt 3 ]; do
         else
 	    what=test/**/*.$EXT
         fi
+        # an optional module that was not built: sqlite3 missing
+        if [ ! -f lib/potion/database.so -a ! -f lib/potion/database.dll -a ! -f lib/potion/database.bundle ]; then
+	    what=`ls $what | grep -v "test/misc/database\.$EXT"`
+        fi
     fi
 
     ${ECHO} running $whattests

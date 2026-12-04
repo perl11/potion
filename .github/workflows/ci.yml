@@ -48,6 +48,7 @@ jobs:
       with:
         submodules: recursive
         fetch-depth: 0
+    - run: brew install automake autoconf libtool
     - run: make check
   ppc:
     runs-on: ubuntu-latest
