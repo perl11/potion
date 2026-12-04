@@ -98,14 +98,14 @@ static PN_SIZE pngc_mark_array(Potion *P, register _PN *x, register long n, int 
           if (!IS_GC_PROTECTED(v) && IN_BIRTH_REGION(v) && HAS_REAL_TYPE(v) && pngc_sane_object(P, v)) {
             GC_FORWARD(x, v);
             i++;
-            DBG_Gv(P,"GC mark minor %p -> 0x%lx %6x\n", x, v, PN_TYPE(*x));
+            DBG_Gv(P,"GC mark minor %p -> 0x%llx %6x\n", x, (unsigned long long)v, PN_TYPE(*x));
           }
         break;
         case 2: // major
           if (!IS_GC_PROTECTED(v) && (IN_BIRTH_REGION(v) || IN_OLDER_REGION(v)) && HAS_REAL_TYPE(v) && pngc_sane_object(P, v)) {
             GC_FORWARD(x, v);
             i++;
-            DBG_Gv(P,"GC mark major %p -> 0x%lx %6x\n", x, v, PN_TYPE(*x));
+            DBG_Gv(P,"GC mark major %p -> 0x%llx %6x\n", x, (unsigned long long)v, PN_TYPE(*x));
           }
         break;
       }

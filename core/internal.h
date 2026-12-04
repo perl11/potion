@@ -4,6 +4,7 @@
  (c) 2008 why the lucky stiff, the freelance professor */
 #ifndef POTION_INTERNAL_H
 #define POTION_INTERNAL_H
+#include <stdarg.h>
 
 struct Potion_State;
 
@@ -53,8 +54,8 @@ typedef unsigned char u8;
 })
 
 #define PN_ATOI(X,N,B) ({ \
-  char *Ap = X; \
-  long Ai = 0; int Am = 1; \
+  char *Ap = (char *)(X); \
+  intptr_t Ai = 0; int Am = 1; \
   size_t Al = N; \
   if (*Ap == '-') { Am = -1; Ap++; Al--; } \
   while (Al--) { \
@@ -87,7 +88,7 @@ int potion_munmap(void *, size_t);
 // i686-w64-mingw32 /include/stdio.h has asprintf defined
 // i386-mingw32 not
 #if POTION_WIN32 && !defined(__MINGW_SCANF_FORMAT)
-int vasprintf (char **strp, const char *fmt, __VALIST ap);
+int vasprintf (char **strp, const char *fmt, va_list ap);
 int asprintf (char **string_ptr, const char *format, ...);
 #endif
 #define PN_ALLOC_FUNC(size) potion_mmap(size, 1)
