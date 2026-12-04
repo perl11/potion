@@ -295,7 +295,7 @@ lib/libpotion.a: ${OBJ} core/config.h core/potion.h
 	@${ECHO} RANLIB $@
 	@-${RANLIB} $@
 
-lib/libpotion${DLL}: ${PIC_OBJ} core/config.h core/potion.h
+lib/libpotion${DLL}: ${PIC_OBJ} ${EXTLIBDEPS} core/config.h core/potion.h
 	@${ECHO} LD $@
 	@if [ -e $@ ]; then rm -f $@; fi
 	@${CC} ${DEBUGFLAGS} -o $@ ${LDDLLFLAGS} ${RPATH} \

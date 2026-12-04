@@ -13,7 +13,7 @@ static: readline.o linenoise.o
 	@$(CC) -c $(CFLAGS) -o $@ $(INCS) $<
 
 %${LOADEXT}: %.c
-	@$(CC) $(CFLAGS) -o $@ $(INCS) $(LDDLLFLAGS) $(SRC) $< ${LIBPTH} -lpotion $(LIBS)
+	@$(CC) $(CFLAGS) -o $@ $(INCS) $(subst libpotion,potion/readline,$(LDDLLFLAGS)) $(SRC) $< ${LIBPTH} -lpotion $(LIBS)
 
 test:
 
