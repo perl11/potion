@@ -376,16 +376,22 @@ static void potion_x86_c_arg(Potion *P, PNAsm * volatile *asmp, int out, int reg
     }
     break;
     default: // can only pass max 6 arg via regs, rest on stack
-      if (out) {
-	X86_PRE(); ASM(0x8B); ASM_MOV_EBP(0x5d,regn) // mov %rbp(A) %rbx
+      if (out == 2) { // a default arg: mov $imm32, N(%rsp), sign extended
+	X86_PRE();
+	if (argn == 6) { ASMS("\xc7\x04\x24"); }
+	else { ASMS("\xc7\x44\x24"); ASM((argn - 6) * sizeof(PN)); }
+	ASMI(regn);
+      } else if (out) {
+	/* r11 is the scratch (caller-saved): rbx must survive, the C code calling a jitted function keeps values in it */
+	ASM(0x4C); ASM(0x8B); ASM_MOV_EBP(0x5d,regn) // mov %rbp(A) %r11
 	if (argn == 6) {
-	  X86_PRE(); ASMS("\x89\x1c\x24");    // mov %rbx (%rsp)
+	  ASM(0x4C); ASMS("\x89\x1c\x24");    // mov %r11 (%rsp)
 	} else {
-	  X86_PRE(); ASMS("\x89\x5c\x24"); ASM((argn - 6) * sizeof(PN)); // mov %rbx N(%rsp)
+	  ASM(0x4C); ASMS("\x89\x5c\x24"); ASM((argn - 6) * sizeof(PN)); // mov %r11 N(%rsp)
 	}
       } else {
-	X86_PRE(); ASM(0x8b); ASM(0x5d); ASM((argn - 4) * sizeof(PN));
-	X86_PRE(); ASM(0x89); ASM_MOV_EBP(0x5d,regn) // mov %rbp(A) %rbx
+	ASM(0x4C); ASM(0x8b); ASM(0x5d); ASM((argn - 4) * sizeof(PN)); // mov N(%rbp), %r11
+	ASM(0x4C); ASM(0x89); ASM_MOV_EBP(0x5d,regn) // mov %r11 -A(%rbp)
       }
     break;
   }
@@ -973,6 +979,17 @@ void potion_x86_call(Potion *P, struct PNProto * volatile f, PNAsm * volatile *a
     DBG_t("%d[%d] ", op.a + i - 1, i);
     X86_ARGO(op.a + i - 1, i);				// mov regn, i(%esp)
   }
+  /* a native with optional parameters (|loop=o,mode=N) cannot see how many arguments were given:
+   * the omitted ones in registers are nil, not whatever the register held (the defaults below overwrite them) */
+#if PN_SIZE_T == 8
+# ifdef _WIN64
+#  define X86_PAD_MAX 3 /* rcx rdx r8 r9: P, closure, self, 1st argument; the rest is on the stack */
+# else
+#  define X86_PAD_MAX 5 /* rdi rsi rdx rcx r8 r9 */
+# endif
+  for (i = argc + 2; i <= X86_PAD_MAX; i++)
+    X86_ARGO_IMM(PN_NIL, i);
+#endif
   // fill in defaults, arity from protos[0], not f
   if (!PN_IS_EMPTY(f->protos)) {
     vPN(Proto) c = (vPN(Proto)) PN_TUPLE_AT(f->protos, 0);
@@ -1008,7 +1025,8 @@ void potion_x86_tailcall(Potion *P, struct PNProto * volatile f, PNAsm * volatil
 }
 
 void potion_x86_return(Potion *P, struct PNProto * volatile f, PNAsm * volatile *asmp, PN_SIZE pos) {
-  X86_MOV_RBP(0x8B, 0); // mov -0(%rbp) %eax
+  PN_OP op = PN_OP_AT(f->asmb, pos);
+  X86_MOV_RBP(0x8B, op.a); // mov -A(%rbp) %eax: a return inside a block returns its own register
   ASM(0xC9); ASM(0xC3); // leave; ret
 }
 
