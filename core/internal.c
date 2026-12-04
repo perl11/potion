@@ -276,13 +276,27 @@ PN potion_error(Potion *P, PN msg, long lineno, long charno, PN excerpt) {
 
 PN potion_error_string(Potion *P, PN cl, PN self) {
   vPN(Error) e = (struct PNError *)self;
+  char *msg, *exc = NULL;
+  PN r;
   if (!e || !e->message)
     return potion_str_format(P, "** Error\n");
-  if (e->excerpt == PN_NIL)
-    return potion_str_format(P, "** %s\n", PN_STR_PTR(e->message));
-  return potion_str_format(P, "** %s\n"
-    "** Where: (line %" PRIdPTR ", character %" PRIdPTR ") %s\n", PN_STR_PTR(e->message),
-    PN_INT(e->line), PN_INT(e->chr), PN_STR_PTR(e->excerpt));
+  /* copies: potion_str_format allocates between its two passes, a GC string may move
+   * under a raw char pointer */
+  msg = strdup(PN_STR_PTR(e->message));
+  if (!msg) potion_allocation_error();
+  if (e->excerpt != PN_NIL) {
+    exc = strdup(PN_STR_PTR(e->excerpt));
+    if (!exc) potion_allocation_error();
+  }
+  if (exc == NULL)
+    r = potion_str_format(P, "** %s\n", msg);
+  else
+    r = potion_str_format(P, "** %s\n"
+      "** Where: (line %" PRIdPTR ", character %" PRIdPTR ") %s\n", msg,
+      PN_INT(e->line), PN_INT(e->chr), exc);
+  free(msg);
+  free(exc);
+  return r;
 }
 
 void potion_error_init(Potion *P) {
@@ -304,14 +318,20 @@ static inline char *potion_type_name(Potion *P, PN obj) {
                      : "Boolean";
 }
 
+/* strdup: potion_type_name returns a char* into a fresh (birth) string, which the
+ * allocation of potion_str_format may move between its two vsnprintf passes */
 PN potion_type_error(Potion *P, PN obj) {
-  return potion_error(P, potion_str_format(P, "Invalid type %s", potion_type_name(P, obj)),
-                      0, 0, 0);
+  char *nm = strdup(potion_type_name(P, obj));
+  PN r = potion_error(P, potion_str_format(P, "Invalid type %s", nm), 0, 0, 0);
+  free(nm);
+  return r;
 }
 PN potion_type_error_want(Potion *P, const char *param, PN obj, const char *type) {
-  return potion_error(P, potion_str_format(P, "Invalid type %s for %s, expected %s",
-                                           potion_type_name(P, obj), param, type),
-                      0, 0, 0);
+  char *nm = strdup(potion_type_name(P, obj));
+  PN r = potion_error(P, potion_str_format(P, "Invalid type %s for %s, expected %s",
+                                           nm, param, type), 0, 0, 0);
+  free(nm);
+  return r;
 }
 
 #define PN_EXIT_ERROR 1

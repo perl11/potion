@@ -488,18 +488,28 @@ PN potion_vm_cmp(Potion *P, PN a, PN b) {
 /* the argument count check of OP_CALL, also used by the arm jit */
 PN potion_sig_check(Potion *P, struct PNClosure *cl, int arity, int numargs) {
   if (numargs > 0) {  //allow fun() to return the closure
-    if (numargs < cl->minargs)
-      return potion_error
+    /* strdup the stringified name before formatting: potion_str_format allocates
+     * between its two vsnprintf passes, and a GC there moves the fresh string */
+    if (numargs < cl->minargs) {
+      char *nm = strdup(AS_STR(cl));
+      PN r = potion_error
 	(P, (cl->minargs == arity
 	     ? potion_str_format(P, "Not enough arguments to %s. Required %d, given %d",
-				 AS_STR(cl), arity, numargs)
+				 nm, arity, numargs)
 	     : potion_str_format(P, "Not enough arguments to %s. Required %d to %d, given %d",
-				 AS_STR(cl), cl->minargs, arity, numargs)),
+				 nm, cl->minargs, arity, numargs)),
 	 0, 0, 0);
-    if (numargs > arity)
-      return potion_error
+      free(nm);
+      return r;
+    }
+    if (numargs > arity) {
+      char *nm = strdup(AS_STR(cl));
+      PN r = potion_error
 	(P, potion_str_format(P, "Too many arguments to %s. Allowed %d, given %d",
-			      AS_STR(cl), arity, numargs), 0, 0, 0);
+			      nm, arity, numargs), 0, 0, 0);
+      free(nm);
+      return r;
+    }
   }
   return PN_NIL;
 }
