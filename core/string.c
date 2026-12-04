@@ -286,9 +286,10 @@ static PN potion_str_bytes(Potion *P, PN cl, PN self) {
 
 ///\memberof PNString
 /// "+" method.
-///\param x PNString
+///\param x PNString, or any value: its string
 ///\return concat PNString
 PN potion_str_add(Potion *P, PN cl, PN self, PN x) {
+  if (!PN_IS_STR(x)) x = potion_send(x, PN_string);
   char *s = malloc(PN_STR_LEN(self) + PN_STR_LEN(x));
   PN str;
   if (s == NULL) potion_allocation_error();
@@ -512,7 +513,7 @@ void potion_str_init(Potion *P) {
   potion_method(str_vt, "clone", potion_str_clone, 0);
   potion_method(str_vt, "slice", potion_str_slice, "start=N|end=N");
   potion_method(str_vt, "bytes", potion_str_bytes, 0);
-  potion_method(str_vt, "+", potion_str_add, "str=S");
+  potion_method(str_vt, "+", potion_str_add, "str=o");
   potion_method(str_vt, "ord", potion_str_ord, "|index=N");
   potion_method(str_vt, "cmp", potion_str_cmp, "str=o");
   
