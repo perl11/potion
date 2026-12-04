@@ -60,7 +60,7 @@ PNLIB = lib/libpotion${DLL}
 EXTLIBS = -Llib -luv -lpthread
 ifeq (${WIN32},1)
 LIBUV = lib/libuv-1.dll lib/libuv.dll.a
-EXTLIBS += /usr/i686-w64-mingw32/lib/libws2_32.a
+EXTLIBS += -lws2_32
 else
 LIBUV = lib/libuv${DLL}
 endif
@@ -338,7 +338,7 @@ lib/libuv.a: config.inc 3rd/libuv/Makefile
 ${LIBUV}: config.inc 3rd/libuv/Makefile
 	@${ECHO} MAKE $@
 	+${MAKE} -s -C 3rd/libuv libuv.la
-	rsync -a 3rd/libuv/.libs/libuv*${DLL}* lib/ || cp 3rd/libuv/.libs/libuv.a lib/
+	cp -a 3rd/libuv/.libs/libuv*${DLL}* lib/ 2>/dev/null || cp 3rd/libuv/.libs/libuv.a lib/
 	@touch $@
 
 # DYNLIBS
