@@ -740,7 +740,13 @@ struct PNMemory {
 /* the base of the conservatively scanned C stack: the frame address of main, above all of its
  * locals (the address of one local left its neighbours outside the scanned range, depending on
  * how the compiler laid out main's frame) */
-#if (defined(__GNUC__) || defined(__clang__)) && POTION_STACK_DIR < 0
+#if defined(__GNUC__) && !defined(__clang__) && POTION_STACK_DIR < 0
+/* gcc: the canonical frame address, the sp before main was called. The frame address
+ * is not enough there: on aarch64 gcc puts the frame record at the bottom of the frame,
+ * below the locals */
+#define POTION_INIT_STACK(x) \
+  PN __##x = 0x571FF; void *x = ((void)__##x, __builtin_dwarf_cfa())
+#elif defined(__clang__) && POTION_STACK_DIR < 0
 #define POTION_INIT_STACK(x) \
   PN __##x = 0x571FF; void *x = ((void)__##x, __builtin_frame_address(0))
 #else
