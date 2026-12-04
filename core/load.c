@@ -70,9 +70,10 @@ static char *potion_initializer_name(Potion *P, const char *filename, PN_SIZE le
   return name;
 }
 
-/// \return the handle as mangled int (might be too large)
+/// \return true, or nil when the library cannot be loaded.
+/// The handle stays open: the natives of the library are in use.
 static PN potion_load_dylib(Potion *P, const char *filename) {
-  void *handle = dlopen(filename, RTLD_LAZY); // XXX when can we close this?
+  void *handle = dlopen(filename, RTLD_LAZY);
   void (*func)(Potion *);
   char *err, *init_func_name;
   if (handle == NULL) {
@@ -91,7 +92,7 @@ static PN potion_load_dylib(Potion *P, const char *filename) {
   }
   free(init_func_name);
   func(P);
-  return PN_INT(handle);
+  return PN_TRUE;
 }
 
 static PN pn_loader_path;
