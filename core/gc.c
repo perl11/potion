@@ -150,8 +150,39 @@ PN_SIZE potion_mark_stack(Potion *P, int type) {
     r += pngc_mark_array(P, (_PN *)&P->source, 1, type);
     r += pngc_mark_array(P, (_PN *)&P->input, 1, type); /* the source text read by the parser: a young string moves in a minor GC */
     r += pngc_mark_array(P, (_PN *)&P->unclosed, 1, type); /* parser named-block-endings string */
+    /* slots in non-GC memory, see potion_gc_root */
+    { int i;
+      for (i = 0; i < P->ngc_roots; i++)
+        r += pngc_mark_array(P, (_PN *)P->gc_roots[i], 1, type); }
     return r;
   }
+}
+
+/// Register a slot outside the GC heap (e.g. a C local the compiler may keep in a
+/// register, or malloc'ed memory) that holds a GC pointer. Every collection marks
+/// it and updates it when the object moves. The slot must stay valid until
+/// potion_gc_unroot. Registering a slot twice is a no-op.
+void potion_gc_root(Potion *P, PN *slot) {
+  int i;
+  for (i = 0; i < P->ngc_roots; i++)
+    if (P->gc_roots[i] == slot) return;
+  if (P->ngc_roots == P->gc_roots_cap) {
+    int cap = P->gc_roots_cap ? P->gc_roots_cap * 2 : 64;
+    PN **roots = (PN **)realloc(P->gc_roots, cap * sizeof(PN *));
+    if (roots == NULL) potion_fatal("Out of memory");
+    P->gc_roots = roots;
+    P->gc_roots_cap = cap;
+  }
+  P->gc_roots[P->ngc_roots++] = slot;
+}
+
+void potion_gc_unroot(Potion *P, PN *slot) {
+  int i;
+  for (i = 0; i < P->ngc_roots; i++)
+    if (P->gc_roots[i] == slot) {
+      P->gc_roots[i] = P->gc_roots[--P->ngc_roots];
+      return;
+    }
 }
 
 #ifdef POTION_GCMAP
@@ -801,6 +832,10 @@ void potion_gc_release(Potion *P) {
   void *birthhi = (void *)M->birth_hi;
   void *oldlo = (void *)M->old_lo;
   void *oldhi = (void *)M->old_hi;
+
+  free(P->gc_roots);
+  P->gc_roots = NULL;
+  P->ngc_roots = P->gc_roots_cap = 0;
 
 #ifdef POTION_GCMAP
   free((void *)M->birth_map);
