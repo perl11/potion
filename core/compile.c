@@ -1392,6 +1392,229 @@ PN potion_eval(Potion *P, PN bytes) {
   return potion_run(P, code, P->flags & EXEC_JIT);
 }
 
+/* ---- AST tree matching, for pattern based rewrites of the parsed tree ----
+ *
+ * A pattern is an ordinary PNSource tree built with potion_source(), plus wildcards:
+ *   potion_ast_wild(P, n)  matches anything (a node, a tuple, a string, NIL) and stores it in
+ *                          caps[n] (0..PN_AST_CAPS-1); n < 0 matches without capturing
+ *   potion_ast_some(P, n)  the same, but not NIL
+ *   potion_ast_rest(P, n)  as the last element of a tuple: matches all remaining elements and
+ *                          stores them as a new tuple in caps[n]
+ *   potion_ast_lead(P, n)  as the first element of a tuple: skips the leading elements, the
+ *                          rest of the pattern matches the last ones
+ *   potion_ast_alt(P, tup) the first of the alternative patterns that matches
+ * Everything else must be equal: the AST part, the kids (only the potion_ast_sizes[part] slots
+ * the parser fills and the gc follows), tuples element by element, strings by content. A string
+ * ending in '*' in the pattern only needs the prefix.
+ * PN_AST_PEEL also looks through the EXPR[x] wrapper the grammar puts around nearly everything,
+ * in the tree and in the pattern (also a CODE or BLOCK with a single statement): a node that is
+ * not such a wrapper matches the wrapper if its single element matches. The tree is not modified.
+ * Matching does not allocate, only a rest capture does. */
+extern const int potion_ast_sizes[];
+
+static PN ast_wild_node(Potion *P, const char *kind, int n) {
+  char nm[4] = { '?', kind[0], (char)(n < 0 ? '_' : '0' + n), 0 };
+  return potion_source(P, AST_MSG, PN_STRN(nm, 3), PN_NIL, PN_NIL, 0, PN_NIL);
+}
+PN potion_ast_wild(Potion *P, int n) { return ast_wild_node(P, "=", n); }
+PN potion_ast_some(Potion *P, int n) { return ast_wild_node(P, "+", n); }
+PN potion_ast_rest(Potion *P, int n) { return ast_wild_node(P, "*", n); }
+PN potion_ast_lead(Potion *P, int n) { return ast_wild_node(P, "^", n); }
+/* alternatives: the tuple of patterns, the first one that matches wins (also for strings:
+ * MSG(alt("a", "b"), ...) matches several names) */
+PN potion_ast_alt(Potion *P, PN alts) {
+  return potion_source(P, AST_MSG, PN_STR("?|"), alts, PN_NIL, 0, PN_NIL);
+}
+
+static int ast_is_src(PN x) {
+  return PN_IS_PTR(x) && potion_ptr_type(x) == PN_TSOURCE;
+}
+enum { AST_W_NONE, AST_W_ANY, AST_W_SOME, AST_W_REST, AST_W_LEAD, AST_W_ALT };
+/* wildcard MSG: the kind, *n is the capture slot (-1 none) */
+static int ast_wild(PN p, int *n) {
+  const char *s;
+  if (!ast_is_src(p) || PN_PART(p) != AST_MSG || !PN_IS_STR(PN_S(p, 0))) return AST_W_NONE;
+  s = PN_STR_PTR(PN_S(p, 0));
+  if (s[0] != '?' || !s[1]) return AST_W_NONE;
+  if (s[1] == '|') return AST_W_ALT;
+  if (!s[2]) return AST_W_NONE;
+  *n = s[2] == '_' ? -1 : s[2] - '0';
+  return s[1] == '=' ? AST_W_ANY : s[1] == '+' ? AST_W_SOME : s[1] == '*' ? AST_W_REST
+       : s[1] == '^' ? AST_W_LEAD : AST_W_NONE;
+}
+static int ast_streq(PN p, PN t) {
+  size_t lp = PN_STR_LEN(p), lt = PN_STR_LEN(t);
+  const char *sp = PN_STR_PTR(p), *st = PN_STR_PTR(t);
+  if (lp > 0 && sp[lp - 1] == '*') return lt >= lp - 1 && !memcmp(sp, st, lp - 1);
+  return lp == lt && !memcmp(sp, st, lp);
+}
+
+/* the single node inside an EXPR[x], or a CODE / BLOCK with one statement, else NIL */
+static PN ast_wrapped(PN n) {
+  PN k;
+  if (PN_PART(n) != AST_EXPR && PN_PART(n) != AST_CODE && PN_PART(n) != AST_BLOCK) return PN_NIL;
+  k = PN_S(n, 0);
+  if (PN_IS_TUPLE(k)) return PN_TUPLE_LEN(k) == 1 ? PN_TUPLE_AT(k, 0) : PN_NIL;
+  return PN_PART(n) != AST_EXPR && ast_is_src(k) ? k : PN_NIL;
+}
+
+int potion_ast_match(Potion *P, PN pat, PN tree, PN *caps, int flags) {
+  int n = -1, w;
+  PN_SIZE i;
+  w = ast_wild(pat, &n);
+  if (w == AST_W_ANY || w == AST_W_SOME) {
+    if (w == AST_W_SOME && tree == PN_NIL) return 0;
+    if (n >= 0) caps[n] = tree;
+    return 1;
+  }
+  if (w == AST_W_ALT) {
+    PN alts = PN_S(pat, 1);
+    for (i = 0; i < PN_TUPLE_LEN(alts); i++)
+      if (potion_ast_match(P, PN_TUPLE_AT(alts, i), tree, caps, flags)) return 1;
+    return 0;
+  }
+  if (w != AST_W_NONE) return 0; /* rest and lead only inside a tuple */
+  if (pat == tree) return 1;
+  if (PN_IS_STR(pat)) return PN_IS_STR(tree) && ast_streq(pat, tree);
+  if (PN_IS_TUPLE(pat)) {
+    PN_SIZE plen = PN_TUPLE_LEN(pat), tlen, fixed = plen, skip = 0;
+    int rn = -1, has_rest = 0, has_lead = 0;
+    if (!PN_IS_TUPLE(tree)) return 0;
+    tlen = PN_TUPLE_LEN(tree);
+    if (plen > 0 && ast_wild(PN_TUPLE_AT(pat, plen - 1), &rn) == AST_W_REST) {
+      has_rest = 1; fixed = plen - 1;
+      if (tlen < fixed) return 0;
+    } else if (plen > 0 && ast_wild(PN_TUPLE_AT(pat, 0), &rn) == AST_W_LEAD) {
+      has_lead = 1; fixed = plen - 1;
+      if (tlen < fixed) return 0;
+      skip = tlen - fixed;
+    } else if (tlen != plen) return 0;
+    for (i = 0; i < fixed; i++)
+      if (!potion_ast_match(P, PN_TUPLE_AT(pat, has_lead ? i + 1 : i),
+                            PN_TUPLE_AT(tree, has_lead ? skip + i : i), caps, flags)) return 0;
+    if ((has_rest || has_lead) && rn >= 0) {
+      PN r = PN_TUP0();
+      if (has_rest) for (i = fixed; i < tlen; i++) r = PN_PUSH(r, PN_TUPLE_AT(tree, i));
+      else for (i = 0; i < skip; i++) r = PN_PUSH(r, PN_TUPLE_AT(tree, i));
+      caps[rn] = r;
+    }
+    return 1;
+  }
+  if (ast_is_src(pat)) {
+    if (!ast_is_src(tree)) return 0;
+    if (PN_PART(pat) != PN_PART(tree)) {
+      PN e;
+      if (!(flags & PN_AST_PEEL)) return 0;
+      if ((e = ast_wrapped(tree)) != PN_NIL) return potion_ast_match(P, pat, e, caps, flags);
+      if ((e = ast_wrapped(pat)) != PN_NIL) /* a pattern parsed from text has the same wrappers */
+        return potion_ast_match(P, e, tree, caps, flags);
+      return 0;
+    }
+    for (i = 0; i < (PN_SIZE)potion_ast_sizes[PN_PART(pat)]; i++)
+      if (!potion_ast_match(P, PN_S(pat, i), PN_S(tree, i), caps, flags)) return 0;
+    return 1;
+  }
+  return 0;
+}
+
+/* the first node or element anywhere in tree that matches (pre-order), 1 or 0 */
+int potion_ast_find(Potion *P, PN pat, PN tree, PN *caps, int flags) {
+  PN_SIZE i;
+  if (ast_is_src(tree) && PN_PART(tree) == AST_PROTO && (flags & PN_AST_NOPROTO)) return 0;
+  if (potion_ast_match(P, pat, tree, caps, flags)) return 1;
+  if (PN_IS_TUPLE(tree)) {
+    for (i = 0; i < PN_TUPLE_LEN(tree); i++)
+      if (potion_ast_find(P, pat, PN_TUPLE_AT(tree, i), caps, flags)) return 1;
+  } else if (ast_is_src(tree)) {
+    for (i = 0; i < (PN_SIZE)potion_ast_sizes[PN_PART(tree)]; i++)
+      if (potion_ast_find(P, pat, PN_S(tree, i), caps, flags)) return 1;
+  }
+  return 0;
+}
+
+/* call fn(P, node, ud) for every PNSource node of tree, pre-order (the kids are read after
+ * the call, so fn may change the node's kids; PN_AST_NOPROTO: not inside a nested AST_PROTO) */
+void potion_ast_walk(Potion *P, PN tree, int flags, void (*fn)(Potion *, PN, void *), void *ud) {
+  PN_SIZE i;
+  if (PN_IS_TUPLE(tree)) {
+    for (i = 0; i < PN_TUPLE_LEN(tree); i++) potion_ast_walk(P, PN_TUPLE_AT(tree, i), flags, fn, ud);
+  } else if (ast_is_src(tree)) {
+    if (PN_PART(tree) == AST_PROTO && (flags & PN_AST_NOPROTO)) return;
+    fn(P, tree, ud);
+    for (i = 0; i < (PN_SIZE)potion_ast_sizes[PN_PART(tree)]; i++)
+      potion_ast_walk(P, PN_S(tree, i), flags, fn, ud);
+  }
+}
+
+/* ---- the tree matcher as methods of PNSource, for user macros ----
+ * match(pattern)   the captures (a tuple, NIL for a wildcard that was not reached) if the
+ *                  pattern matches the whole tree, else false. EXPR wrappers are seen through.
+ * find(pattern)    the same for the first node anywhere in the tree, but not inside nested
+ *                  functions
+ * pattern(code)    the pattern for the source text CODE: the tree of its first statement, where
+ *                  a name __0 .. __9 matches anything and captures it as element N, and __
+ *                  (alone) matches anything: a match(a pattern("__0 = __1 + __2"))
+ * wild(n) some(n) rest(n) lead(n) alt(list)  the wildcard nodes (see potion_ast_wild), for
+ *                  patterns that are built from nodes instead of text; the receiver is not used */
+static PN ast_caps_tuple(Potion *P, PN *caps) {
+  PN t = PN_TUP0();
+  int i;
+  for (i = 0; i < PN_AST_CAPS; i++) t = PN_PUSH(t, caps[i]);
+  return t;
+}
+static PN potion_source_match(Potion *P, PN cl, PN self, PN pattern) {
+  PN caps[PN_AST_CAPS];
+  int i;
+  for (i = 0; i < PN_AST_CAPS; i++) caps[i] = PN_NIL;
+  if (!potion_ast_match(P, pattern, self, caps, PN_AST_PEEL)) return PN_FALSE;
+  return ast_caps_tuple(P, caps);
+}
+static PN potion_source_find(Potion *P, PN cl, PN self, PN pattern) {
+  PN caps[PN_AST_CAPS];
+  int i;
+  for (i = 0; i < PN_AST_CAPS; i++) caps[i] = PN_NIL;
+  if (!potion_ast_find(P, pattern, self, caps, PN_AST_PEEL | PN_AST_NOPROTO)) return PN_FALSE;
+  return ast_caps_tuple(P, caps);
+}
+/* the new names are made before the walk: it must not allocate, a gc moves the nodes it holds */
+static void ast_pattern_var(Potion *P, PN node, void *ud) {
+  PN *names = (PN *)ud; /* [0..9] "?=0" .. "?=9", [10] "?=_" */
+  if (PN_PART(node) == AST_MSG && PN_IS_STR(PN_S(node, 0))) {
+    const char *nm = PN_STR_PTR(PN_S(node, 0));
+    size_t len = PN_STR_LEN(PN_S(node, 0));
+    if (len >= 2 && !memcmp(nm, "__", 2) && (len == 2 || (len == 3 && (nm[2] == '_' || (nm[2] >= '0' && nm[2] <= '9'))))) {
+      PN_SRC(node)->a[0] = PN_SRC(names[len == 2 || nm[2] == '_' ? 10 : nm[2] - '0']);
+      PN_TOUCH(node);
+    }
+  }
+}
+static PN potion_source_pattern(Potion *P, PN cl, PN self, PN code) {
+  PN names[11], node;
+  char w[4] = { '?', '=', 0, 0 };
+  int n;
+  /* the names are made BEFORE the parse: a gc between the parse and the walk finds kids that the
+   * parser stored in an already promoted node without a write barrier, and they are stale */
+  for (n = 0; n < 10; n++) { w[2] = (char)('0' + n); names[n] = PN_STRN(w, 3); }
+  w[2] = '_'; names[10] = PN_STRN(w, 3);
+  node = potion_parse(P, code, "<pattern>");
+  if (PN_TYPE(node) != PN_TSOURCE) return node; /* the syntax error */
+  for (;;) { /* the first statement, without the CODE / BLOCK around it */
+    PN kid;
+    if (PN_PART(node) != AST_CODE && PN_PART(node) != AST_BLOCK) break;
+    kid = PN_S(node, 0);
+    if (PN_IS_TUPLE(kid) && PN_TUPLE_LEN(kid) == 1) node = PN_TUPLE_AT(kid, 0);
+    else if (PN_IS_PTR(kid) && PN_TYPE(kid) == PN_TSOURCE) node = kid;
+    else break;
+  }
+  potion_ast_walk(P, node, 0, ast_pattern_var, (void *)names);
+  return node;
+}
+static PN potion_source_wild(Potion *P, PN cl, PN self, PN n) { return potion_ast_wild(P, (int)PN_INT(n)); }
+static PN potion_source_some(Potion *P, PN cl, PN self, PN n) { return potion_ast_some(P, (int)PN_INT(n)); }
+static PN potion_source_rest(Potion *P, PN cl, PN self, PN n) { return potion_ast_rest(P, (int)PN_INT(n)); }
+static PN potion_source_lead(Potion *P, PN cl, PN self, PN n) { return potion_ast_lead(P, (int)PN_INT(n)); }
+static PN potion_source_alt(Potion *P, PN cl, PN self, PN alts) { return potion_ast_alt(P, alts); }
+
 /* lib/potion/compile/{c,exe}.pn install the native emitters on Source and Proto */
 static PN potion_compile_c_install(Potion *P, PN cl, PN self) {
   potion_method(PN_VTABLE(PN_TSOURCE), "dumpc", potion_source_emitc, "|options=S");
@@ -1418,4 +1641,12 @@ void potion_compiler_init(Potion *P) {
   potion_method(src_vt, "compile", potion_source_compile, "source=a,sig=u");
   potion_method(src_vt, "dump", potion_source_dump, "backend=S|options=S");
   potion_method(src_vt, "dumpbc", potion_source_dumpbc, "|options=S");
+  potion_method(src_vt, "match", potion_source_match, "pattern=a");
+  potion_method(src_vt, "find", potion_source_find, "pattern=a");
+  potion_method(src_vt, "pattern", potion_source_pattern, "code=S");
+  potion_method(src_vt, "wild", potion_source_wild, "n=N");
+  potion_method(src_vt, "some", potion_source_some, "n=N");
+  potion_method(src_vt, "rest", potion_source_rest, "n=N");
+  potion_method(src_vt, "lead", potion_source_lead, "n=N");
+  potion_method(src_vt, "alt", potion_source_alt, "alts=u");
 }
