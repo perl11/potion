@@ -78,6 +78,7 @@ struct PNBHeader {
 
 size_t potion_cp_strlen_utf8(const char *);
 void *potion_mmap(size_t, const char);
+void potion_jit_write_protect(int);
 int potion_munmap(void *, size_t);
 // i686-w64-mingw32 /include/stdio.h has asprintf defined
 // i386-mingw32 not

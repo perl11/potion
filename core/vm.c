@@ -365,7 +365,12 @@ PN_F potion_jit_proto(Potion *P, PN proto) {
     #include "vm-dis.c"
   }
 #endif
+  potion_jit_write_protect(0);
   PN_MEMCPY_N(fn, asmb->ptr, u8, asmb->len);
+#if defined(__GNUC__) || defined(__clang__)
+  __builtin___clear_cache((char *)fn, (char *)fn + asmb->len);
+#endif
+  potion_jit_write_protect(1);
 
   return f->jit = (PN_F)fn;
 }
