@@ -219,8 +219,6 @@ static int potion_gc_minor(Potion *P, int sz) {
 #endif
   potion_mark_stack(P, 1);
 
-  GC_MINOR_STRINGS();
-
   wb = (void **)M->birth_storeptr;
   for (storead = wb; storead < (void **)M->birth_hi; storead++) {
     PN v = (PN)*storead;
@@ -232,6 +230,11 @@ static int potion_gc_minor(Potion *P, int sz) {
   while ((PN)scanptr < (PN)M->old_cur)
     scanptr = potion_mark_minor(P, scanptr);
   scanptr = 0;
+
+  // weak intern table: only after everything reachable (stack, write barrier
+  // list, scanned copies) is marked, else live strings reachable only from
+  // the old generation are dropped and potion_str() later interns a duplicate
+  GC_MINOR_STRINGS();
 
   sz += 2 * POTION_PAGESIZE;
   sz = max(sz, potion_birth_suggest(sz, M->old_lo, M->old_cur));

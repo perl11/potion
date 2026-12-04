@@ -19,6 +19,7 @@ v0.4
         * Fixed bytecode VM frame corruption in recursive calls with default args
         * Fixed functions with more than 2047 constants: 64 bit ops, new .pnb format
         * Added a GC stress hook: build with -DPOTION_GCSTRESS, run with POTION_GCSTRESS=N
+        * Fixed duplicate interned strings after a minor GC (big functions returned nil)
 
 v0.3	Sat Oct 17 10:42:49 CEST 2015 rurban v0.3-g7963cbc-1264
 
