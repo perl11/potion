@@ -792,7 +792,7 @@ static inline void *potion_gc_calloc(Potion *P, PNType vt, int siz) {
   return potion_gc_alloc(P, vt, siz);
 }
 
-static inline void potion_gc_update(Potion *P, PN x) {
+static inline void potion_gc_note(Potion *P, PN x) {
   struct PNMemory *M = P->mem;
   if ((x > (PN)M->birth_lo && x < (PN)M->birth_hi && (x < (PN)M || x >= (PN)M->protect)) ||
       x == (PN)M->birth_storeptr[1] ||
@@ -804,17 +804,36 @@ static inline void potion_gc_update(Potion *P, PN x) {
     potion_garbagecollect(P, POTION_PAGESIZE, 0);
 }
 
+/// write barrier. A realloc'ed object leaves a forwarding stub: record the stub
+/// (its ptr must follow a moving copy) and the live copy (a protected copy is
+/// never scanned unless recorded, else it keeps stale pointers to young objects)
+static inline void potion_gc_update(Potion *P, PN x) {
+  if (PN_IS_PTR(x)) {
+    PN live = potion_fwd(x);
+    if (live != x) potion_gc_note(P, live);
+  }
+  potion_gc_note(P, x);
+}
+
 /// the same without collecting: potion_gc_realloc's new object still has the size fields of the old
 /// one (the caller grows it afterwards), a collection there would copy it truncated and the caller
 /// would write past the copy. The collection happens at the next allocation instead.
 static inline void potion_gc_update_nogc(Potion *P, PN x) {
   struct PNMemory *M = P->mem;
-  if ((x > (PN)M->birth_lo && x < (PN)M->birth_hi && (x < (PN)M || x >= (PN)M->protect)) ||
-      x == (PN)M->birth_storeptr[1] ||
-      x == (PN)M->birth_storeptr[2] ||
-      x == (PN)M->birth_storeptr[3])
-       return;
-  *(M->birth_storeptr--) = (void *)x;
+  PN notes[2];
+  int i, n = 0;
+  if (PN_IS_PTR(x)) {
+    PN live = potion_fwd(x);
+    if (live != x) notes[n++] = live;
+  }
+  notes[n++] = x;
+  for (i = 0; i < n; i++) {
+    PN y = notes[i];
+    if ((y > (PN)M->birth_lo && y < (PN)M->birth_hi && (y < (PN)M || y >= (PN)M->protect)) ||
+        y == (PN)M->birth_storeptr[1] || y == (PN)M->birth_storeptr[2] || y == (PN)M->birth_storeptr[3])
+      continue;
+    *(M->birth_storeptr--) = (void *)y;
+  }
 }
 
 static inline void *potion_gc_realloc(Potion *P, PNType vt, struct PNObject * volatile obj, PN_SIZE sz) {
