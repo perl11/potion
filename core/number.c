@@ -54,6 +54,20 @@ static PN potion_num_sqrt(Potion *P, PN cl, PN self) {
   DBG_CHECK_INT(self); \
   DBG_CHECK_INT(num); \
   return PN_NUM(PN_INT(self) math_op PN_INT(num));
+/* + - * of two integers: a result beyond the tagged range is a double, as in the VM
+ * (the jits call these methods when their inline integer op overflows) */
+#define PN_INT_MATH_OVF(math_op, builtin) { \
+  intptr_t z; \
+  if (__builtin_##builtin##_overflow(PN_INT(self), PN_INT(num), &z) \
+      || z > PN_INT(INTPTR_MAX) || z < PN_INT(INTPTR_MIN)) \
+    return potion_double(P, PN_DBL(self) math_op PN_DBL(num)); \
+  return PN_NUM(z); }
+#define PN_NUM_MATH_OVF(math_op, builtin) \
+  DBG_CHECK_NUM(self); \
+  DBG_CHECK_NUM(num); \
+  if (PN_IS_INT(self) && PN_IS_INT(num)) \
+    PN_INT_MATH_OVF(math_op, builtin) \
+  return potion_double(P, PN_DBL(self) math_op PN_DBL(num));
 #define PN_DBL_MATH(math_op) \
   DBG_CHECK_NUM(self); \
   DBG_CHECK_NUM(num); \
@@ -64,7 +78,7 @@ static PN potion_num_sqrt(Potion *P, PN cl, PN self) {
  \param num PNNumber
  \return PNInteger (if both are INT) or PNDouble */
 static PN potion_num_add(Potion *P, PN cl, PN self, PN num) {
-  PN_NUM_MATH(+)
+  PN_NUM_MATH_OVF(+, add)
 }
 
 /**\memberof PNNumber
@@ -72,7 +86,7 @@ static PN potion_num_add(Potion *P, PN cl, PN self, PN num) {
  \param num PNNumber
  \return PNInteger (if both are INT) or PNDouble */
 static PN potion_num_sub(Potion *P, PN cl, PN self, PN num) {
-  PN_NUM_MATH(-)
+  PN_NUM_MATH_OVF(-, sub)
 }
 
 /**\memberof PNNumber
@@ -80,7 +94,7 @@ static PN potion_num_sub(Potion *P, PN cl, PN self, PN num) {
  \param num PN_INT or PNDouble
  \return PNInteger (if both are INT) or PNDouble */
 static PN potion_num_mult(Potion *P, PN cl, PN self, PN num) {
-  PN_NUM_MATH(*)
+  PN_NUM_MATH_OVF(*, mul)
 }
 
 /**\memberof PNNumber
@@ -136,17 +150,29 @@ static PN potion_num_bitr(Potion *P, PN cl, PN self, PN num) {
   "+" method
  \param num PNInteger
  \return PNInteger */
-static PN potion_int_add(Potion *P, PN cl, PN self, PN num) { PN_INT_MATH(+) }
+static PN potion_int_add(Potion *P, PN cl, PN self, PN num) {
+  DBG_CHECK_INT(self);
+  DBG_CHECK_INT(num);
+  PN_INT_MATH_OVF(+, add)
+}
 /**\memberof PNInteger
   "-" method
  \param num PNInteger
  \return PNInteger */
-static PN potion_int_sub(Potion *P, PN cl, PN self, PN num) { PN_INT_MATH(-) }
+static PN potion_int_sub(Potion *P, PN cl, PN self, PN num) {
+  DBG_CHECK_INT(self);
+  DBG_CHECK_INT(num);
+  PN_INT_MATH_OVF(-, sub)
+}
 /**\memberof PNInteger
   "*" method
  \param num PNInteger
  \return PNInteger */
-static PN potion_int_mult(Potion *P, PN cl, PN self, PN num) { PN_INT_MATH(*) }
+static PN potion_int_mult(Potion *P, PN cl, PN self, PN num) {
+  DBG_CHECK_INT(self);
+  DBG_CHECK_INT(num);
+  PN_INT_MATH_OVF(*, mul)
+}
 /**\memberof PNInteger
   "/" method
  \param num PNInteger
