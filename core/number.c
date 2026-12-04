@@ -276,11 +276,11 @@ PN potion_dbl_string(Potion *P, PN cl, PN self) {
   "string" method, stringify
  \return PNString */
 PN potion_num_string(Potion *P, PN cl, PN self) {
-  char ints[40];
+  char ints[PN_DBL_STRSIZE];
   if (PN_IS_INT(self)) {
     sprintf(ints, "%lld", (long long)PN_INT(self));
   } else {
-    int len = sprintf(ints, "%.16f", ((struct PNDouble *)self)->value);
+    int len = snprintf(ints, sizeof ints, "%.16f", ((struct PNDouble *)self)->value);
     while (len > 0 && ints[len - 1] == '0') len--;
     if (ints[len - 1] == '.') len++;
     ints[len] = '\0';
