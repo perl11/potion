@@ -771,10 +771,11 @@ PN potion_about(Potion *P, PN cl, PN self) {
 }
 
 /**\memberof Lobby
-  global \c "exit" method. \c exit(0) */
-PN potion_exit(Potion *P, PN cl, PN self) {
+  global \c "exit" method. \c exit(code), the exit status code defaults to 0 */
+PN potion_exit(Potion *P, PN cl, PN self, PN code) {
+  int rc = PN_IS_INT(code) ? (int)PN_INT(code) : 0;
   potion_destroy(P);
-  exit(0);
+  exit(rc);
 }
 
 void potion_object_init(Potion *P) {
@@ -829,7 +830,7 @@ void potion_lobby_init(Potion *P) {
 #ifndef DISABLE_CALLCC
   potion_method(P->lobby, "here",  potion_callcc, 0);
 #endif
-  potion_method(P->lobby, "exit",  potion_exit, 0);
+  potion_method(P->lobby, "exit",  potion_exit, "|code=N");
   potion_method(P->lobby, "kind",  potion_lobby_kind, 0);
   potion_method(P->lobby, "isa?",  potion_lobby_isa, "value=o");
   potion_method(P->lobby, "srand", potion_srand, "seed=N");
