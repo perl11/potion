@@ -50,6 +50,13 @@ check() {
     printf 'ok - %s\n' "$name"
 }
 
+# integers at the edge of the double precision (64-bit) or of the PN integer range (32-bit)
+if grep -q "PN_SIZE_T *4" core/config.h; then
+    bigmax=1073741823 big0=1073741822 big1=1073741823
+else
+    bigmax=9007199254740991 big0=9007199254740992 big1=9007199254740993
+fi
+bigsubst() { sed -e "s/BIGMAX/$bigmax/; s/BIG0/$big0/g; s/BIG1/$big1/g" "$1" > "$1.tmp" && mv "$1.tmp" "$1"; }
 cat > "$tmp/potion.pn" <<'PN_EOF'
 n = 1
 bump = (delta:=2): n = n + delta.
@@ -73,7 +80,7 @@ while (i < 5):
   i = i + 1.
 sum print
 "\n" print
-9007199254740991 print
+BIGMAX print
 "\n" print
 1.25 print
 "\n" print
@@ -83,7 +90,8 @@ argv(1) print
 argv(2) print
 "\n" print
 PN_EOF
-printf '12\n17\n21\n24\n18\n9007199254740991\n1.25\nquote=" slash=\\\nline\tend\nfirst arg\nsecond\n' > "$tmp/potion.expected"
+bigsubst "$tmp/potion.pn"
+printf '12\n17\n21\n24\n18\n%s\n1.25\nquote=" slash=\\\nline\tend\nfirst arg\nsecond\n' "$bigmax" > "$tmp/potion.expected"
 bin/potion --compile=c "$tmp/potion.pn"
 compile potion "$tmp/potion.pn.c" -o "$tmp/potion"
 check 'Potion closures, defaults, loops, constants, escaping and argv' \
@@ -100,10 +108,11 @@ Point = class(x): /x = x.
 Point value =: /x.
 Point(9) value print
 "\n" print
-(9007199254740992 < 9007199254740993, 9007199254740993 <= 9007199254740992,
- 9007199254740993 > 9007199254740992, 9007199254740992 >= 9007199254740993) string print
+(BIG0 < BIG1, BIG1 <= BIG0,
+ BIG1 > BIG0, BIG0 >= BIG1) string print
 "\n" print
 PN_EOF
+bigsubst "$tmp/contracts.pn"
 printf '(10, nil)\n17\n9\n(true, false, true, false)\n' > "$tmp/contracts.expected"
 bin/potion --compile=c "$tmp/contracts.pn"
 compile potion -O2 "$tmp/contracts.pn.c" -o "$tmp/contracts"
