@@ -937,6 +937,7 @@ char *potion_find_file(Potion *, char *str, PN_SIZE str_len);
 void Potion_Init_readline(Potion *);
 void Potion_Init_buffile(Potion *);
 void Potion_Init_aio(Potion *);
+void Potion_Init_pcre(Potion *);
 #endif
 
 void potion_dump_stack(Potion *);

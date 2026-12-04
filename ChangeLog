@@ -1,4 +1,5 @@
 v0.4
+        * Added the pcre library: PCRE2 regular expressions (bundled 3rd/pcre).
         * Added native filter and map methods to table and tuple.
         * Added a reduce method to tuple. (Peter Arthur)
         * Added a database library as sqlite3 binding. (Peter Arthur)

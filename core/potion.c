@@ -279,6 +279,7 @@ int main(int argc, char *argv[]) {
 #if defined(STATIC) || defined(SANDBOX)
   Potion_Init_readline(P);
   Potion_Init_aio(P);
+  Potion_Init_pcre(P);
 #ifndef SANDBOX
   Potion_Init_buffile(P);
 #endif

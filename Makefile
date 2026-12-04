@@ -5,8 +5,8 @@
 .NOTPARALLEL: test
 
 SRC = core/asm.c core/ast.c core/compile.c core/contrib.c core/gc.c core/internal.c core/lick.c core/mt19937ar.c core/number.c core/objmodel.c core/primitive.c core/string.c core/syntax.c core/table.c core/vm.c
-PLIBS = readline buffile aio database
-PLIBS_SRC = lib/aio.c lib/buffile.c lib/database.c lib/readline/readline.c lib/readline/linenoise.c
+PLIBS = readline buffile aio database pcre
+PLIBS_SRC = lib/aio.c lib/buffile.c lib/database.c lib/pcre.c lib/readline/readline.c lib/readline/linenoise.c
 GREGCFLAGS = -O3 -DNDEBUG
 
 # bootstrap config.inc with make -f config.mak
@@ -18,8 +18,8 @@ endif
 ifneq (${SANDBOX},1)
 SRC += core/file.c core/load.c
 else
-PLIBS = readline aio database
-PLIBS_SRC = lib/aio.c lib/database.c lib/readline/readline.c lib/readline/linenoise.c
+PLIBS = readline aio database pcre
+PLIBS_SRC = lib/aio.c lib/database.c lib/pcre.c lib/readline/readline.c lib/readline/linenoise.c
 ifeq ($(WIN32),1)
 PLIBS_SRC += lib/readline/win32fixes.c
 endif
@@ -44,9 +44,9 @@ ifneq (${WIN32},1)
     OPIC = opic
   else
     ifneq (${SANDBOX},1)
-      PLIBS = readline buffile database
+      PLIBS = readline buffile database pcre
     else
-      PLIBS = readline database
+      PLIBS = readline database pcre
     endif
   endif
 endif
@@ -268,11 +268,11 @@ bin/potion${EXE}: ${PIC_OBJ_POTION} lib/libpotion${DLL}
 	@${LIBPNA_BACK}
 	@if [ "${DEBUG}" != "1" ]; then ${ECHO} STRIP $@; ${STRIP} $@; fi
 
-bin/potion-s${EXE}: lib/libpotion.a ${PLIBS_OBJS}
+bin/potion-s${EXE}: lib/libpotion.a ${PLIBS_OBJS} ${PCRE2_LIB}
 	@${ECHO} LINK $@
 	@${CC} -c ${CFLAGS} ${INCS} -DSTATIC -o core/potion.os core/potion.c
 	@${CC} ${CFLAGS} ${LDFLAGS} core/potion.os -o $@ ${PLIBS_OBJS} \
-	  lib/libpotion.a ${LIBPTH} ${RPATH} ${EXTLIBS} ${LIBS} -lsqlite3
+	  lib/libpotion.a ${PCRE2_LIB} ${LIBPTH} ${RPATH} ${EXTLIBS} ${LIBS} -lsqlite3
 	@if [ "${DEBUG}" != "1" ]; then ${ECHO} STRIP $@; ${STRIP} $@; fi
 	@if [ "${SANDBOX}" = "1" ]; then rm bin/potion${EXE}; cd bin; ln -s potion-s${EXE} potion${EXE}; cd ..; fi
 
@@ -376,6 +376,56 @@ lib/potion/aio${LOADEXT}: core/config.h core/potion.h \
 	@${LIBPNA_AWAY}
 	@${CC} $(DEBUGFLAGS) -o $@ $(subst libpotion,potion/aio,${LDDLLFLAGS}) ${RPATH} \
 	  lib/aio.${OPIC} ${LIBPTH} -lpotion ${EXTLIBS} ${LIBS} ${AIO_DEPLIBS} > /dev/null
+	@${LIBPNA_BACK}
+
+# lib/pcre: the bundled PCRE2 (3rd/pcre submodule), built from its portable C sources
+# (no autotools, no PCRE2 JIT) into a static PIC archive linked into pcre${LOADEXT}
+PCRE2_DIR = 3rd/pcre/src
+PCRE2_CONFIG = ${PCRE2_DIR}/pcre2.h
+PCRE2_INTERNAL_CONFIG = ${PCRE2_DIR}/config.h
+PCRE2_CHARTABLES = ${PCRE2_DIR}/pcre2_chartables.c
+PCRE2_LIB = 3rd/pcre/.libs/libpcre2-8.a
+PCRE2_MODULES = auto_possess chkdint chartables compile compile_cgroup \
+	compile_class config context convert dfa_match error extuni find_bracket \
+	jit_compile maketables match match_data match_next newline ord2utf \
+	pattern_info script_run serialize string_utils study substitute substring \
+	tables ucd valid_utf xclass
+PCRE2_SRC = $(addprefix ${PCRE2_DIR}/pcre2_,$(addsuffix .c,${PCRE2_MODULES}))
+PCRE2_OBJ = ${PCRE2_SRC:.c=.pn.o}
+
+# the generated headers are git-ignored by pcre2, a configure/cmake run may have left
+# others behind: always overwrite them with the generic ones
+PCRE2_STAMP = 3rd/pcre/.libs/config.stamp
+${PCRE2_DIR}/pcre2.h.generic:
+	git submodule update --init 3rd/pcre
+${PCRE2_STAMP}: ${PCRE2_DIR}/pcre2.h.generic ${PCRE2_DIR}/config.h.generic
+	@${ECHO} GEN ${PCRE2_CONFIG}
+	@mkdir -p 3rd/pcre/.libs
+	@cp -f ${PCRE2_DIR}/pcre2.h.generic ${PCRE2_CONFIG}
+	@cp -f ${PCRE2_DIR}/config.h.generic ${PCRE2_INTERNAL_CONFIG}
+	@cp -f ${PCRE2_DIR}/pcre2_chartables.c.dist ${PCRE2_CHARTABLES}
+	@touch $@
+${PCRE2_CHARTABLES}: ${PCRE2_STAMP}
+${PCRE2_DIR}/%.pn.o: ${PCRE2_DIR}/%.c ${PCRE2_STAMP}
+	@${ECHO} CC $@
+	@${CC} -c -O2 -w ${FPIC} -DHAVE_CONFIG_H \
+	  -DPCRE2_CODE_UNIT_WIDTH=8 -DPCRE2_STATIC -DSUPPORT_PCRE2_8 \
+	  -DSUPPORT_UNICODE -I${PCRE2_DIR} -o $@ $<
+${PCRE2_LIB}: ${PCRE2_OBJ}
+	@${ECHO} AR $@
+	@mkdir -p 3rd/pcre/.libs
+	@rm -f $@
+	@${AR} rcs $@ ${PCRE2_OBJ}
+
+lib/pcre.o lib/pcre.${OPIC}: INCS += -I${PCRE2_DIR}
+lib/pcre.o lib/pcre.${OPIC}: ${PCRE2_STAMP}
+
+lib/potion/pcre${LOADEXT}: core/config.h core/potion.h \
+  lib/pcre.${OPIC} lib/pcre.c ${PCRE2_LIB} lib/libpotion${DLL}
+	@${ECHO} LD $@
+	@${LIBPNA_AWAY}
+	@${CC} $(DEBUGFLAGS) -o $@ $(subst libpotion,potion/pcre,${LDDLLFLAGS}) ${RPATH} \
+	  lib/pcre.${OPIC} ${PCRE2_LIB} ${LIBPTH} -lpotion ${LIBS} > /dev/null
 	@${LIBPNA_BACK}
 
 bench: test/api/gc-bench${EXE} pn
@@ -532,6 +582,7 @@ realclean: clean
 	@rm -f GPATH GTAGS GRTAGS
 	@rm -rf doc/ref doc/html
 	@rm -rf lib/*${DLL} lib/*${LOADEXT} lib/*.a
+	@rm -rf ${PCRE2_OBJ} 3rd/pcre/.libs ${PCRE2_CONFIG} ${PCRE2_INTERNAL_CONFIG} ${PCRE2_CHARTABLES}
 	@${MAKE} -s clean -C 3rd/libuv
 	@if test -f 3rd/libuv/Makefile.am; then rm 3rd/libuv/Makefile; fi
 	@find . -name \*.gcov -delete

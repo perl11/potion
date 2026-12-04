@@ -1,3 +1,6 @@
 [submodule "3rd/libuv"]
 	path = 3rd/libuv
 	url = https://github.com/rurban/libuv.git
+[submodule "3rd/pcre"]
+	path = 3rd/pcre
+	url = https://github.com/PCRE2Project/pcre2.git

@@ -1,0 +1,6 @@
+load "pcre"
+re = Regex compile("(\\w)(\\d+)", 0)
+closed = Regex compile("x", 0) close match("x") string match("closed")
+("a1b22" subst("\\d", "#", true), "a1b22" subst("\\d", "#", false), "abc" match("b+"), "abc" match("x"),
+ "a1b22" captures("([a-z])(\\d+)"), "a1b22" all("\\d+", 0), "a1b22" all("\\d", 2), "a1b22" match_at("(\\d)(x)?", 2),
+ re match("zz7"), re replace("x9 y8", "<$2$1>"), re options, closed) #=> (a#b##, a#b22, true, false, (a1, a, 1), ((1, 2), (3, 5)), ((1, 2), (3, 4)), (3, 4, 2, nil), true, <9x> y8, 0, true)
