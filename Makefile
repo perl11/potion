@@ -4,7 +4,7 @@
         examples release deploy install grammar doxygen website testable
 .NOTPARALLEL: test
 
-SRC = core/asm.c core/ast.c core/compile.c core/contrib.c core/gc.c core/internal.c core/lick.c core/mt19937ar.c core/number.c core/objmodel.c core/primitive.c core/string.c core/syntax.c core/table.c core/vm.c
+SRC = core/asm.c core/ast.c core/compile.c core/contrib.c core/gc.c core/internal.c core/lick.c core/mt19937ar.c core/number.c core/objmodel.c core/primitive.c core/string.c core/syntax.c core/syntaxobj.c core/table.c core/vm.c
 PLIBS = readline buffile aio database pcre
 PLIBS_SRC = lib/aio.c lib/buffile.c lib/database.c lib/pcre.c lib/readline/readline.c lib/readline/linenoise.c
 GREGCFLAGS = -O3 -DNDEBUG
@@ -208,6 +208,8 @@ $(foreach o,${OBJS},core/objmodel.${o} ): core/objmodel.c core/potion.h core/con
  core/khash.h core/table.h core/asm.h
 $(foreach o,${OBJS},core/primitive.${o} ): core/primitive.c core/potion.h core/config.h core/internal.h
 $(foreach o,${OBJS},core/string.${o} ): core/string.c core/potion.h core/config.h core/internal.h \
+ core/khash.h core/table.h
+$(foreach o,${OBJS},core/syntaxobj.${o} ): core/syntaxobj.c core/potion.h core/config.h core/internal.h \
  core/khash.h core/table.h
 $(foreach o,${OBJS},core/table.${o} ): core/table.c core/potion.h core/config.h core/internal.h \
  core/khash.h core/table.h

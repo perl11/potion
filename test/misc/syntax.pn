@@ -1,0 +1,35 @@
+# Syntax objects: the potion parser, and a greg grammar compiled to a shared library
+p = Syntax potion
+f = p parse("3 * 4", "<syntax>") compile(nil, nil)
+sum = Syntax compile("sum", '%{
+#include <string.h>
+#include "potion.h"
+#define YYSTYPE PN
+#define YY_XTYPE Potion *
+#define YY_XVAR P
+#define YY_NAME(N) sum_##N
+#define YY_INPUT(buf, result, max) { Potion *P = G->data; \
+  if (P->yypos < PN_STR_LEN(P->input)) { \
+    result = max; \
+    if (P->yypos + max > PN_STR_LEN(P->input)) result = PN_STR_LEN(P->input) - P->yypos; \
+    memcpy(buf, PN_STR_PTR(P->input) + P->yypos, result); \
+    P->yypos += max; \
+  } else result = 0; }
+%}
+start = - s:sum !. { $$ = P->source = s; }
+sum   = a:num ''+'' - b:sum { $$ = PN_NUM(PN_INT(a) + PN_INT(b)); }
+      | num
+num   = < [0-9]+ > - { $$ = PN_NUM(atoi(yytext)); }
+-     = [ \t]*
+%%
+PN syntax_parse(Potion *P, PN code, char *filename) {
+  GREG *G = sum_parse_new(P);
+  int oldpos = P->yypos; PN oldin = P->input, oldsrc = P->source, out;
+  P->yypos = 0; P->input = code; P->source = PN_NIL;
+  out = sum_parse(G) ? P->source : PN_FALSE;
+  sum_parse_free(G);
+  P->source = oldsrc; P->yypos = oldpos; P->input = oldin;
+  return out;
+}
+')
+(p name, f call, sum name, sum entry, sum parse("1 + 20 + 300", "<sum>"), sum parse("1 +", "<sum>")) #=> (potion, 12, sum, syntax_parse, 321, false)

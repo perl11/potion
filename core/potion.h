@@ -88,6 +88,7 @@ typedef unsigned long _PN;
 typedef unsigned int PN_SIZE, PNType, PNUniq;
 typedef struct Potion_State Potion;
 typedef volatile _PN PN;
+typedef PN (*PNSyntaxParse)(Potion *, PN, char *);
 
 struct PNObject;
 struct PNFwd;
@@ -103,6 +104,7 @@ struct PNError;
 struct PNCont;
 struct PNMemory;
 struct PNVtable;
+struct PNSyntax;
 
 /* patch for issue #1 supplied by joeatwork */
 #ifndef __WORDSIZE
@@ -327,6 +329,18 @@ struct PNData {
   PN_OBJECT_HEADER;  ///< PNType vt; PNUniq uniq
   PN_SIZE siz;
   char data[];
+};
+
+/// A parser: the built-in potion parser or a greg grammar compiled at runtime
+/// (its .y source, shared-library path and parse entry point).
+struct PNSyntax {
+  PN_OBJECT_HEADER;
+  PN name;
+  PN source;
+  PN path;
+  PN library;
+  PN entry;
+  PN data;
 };
 
 ///
@@ -920,6 +934,7 @@ void potion_num_init(Potion *);
 void potion_str_hash_init(Potion *);
 void potion_str_init(Potion *);
 void potion_table_init(Potion *);
+void potion_syntax_init(Potion *);
 void potion_source_init(Potion *);
 void potion_lick_init(Potion *);
 void potion_compiler_init(Potion *);
@@ -947,6 +962,8 @@ PN potion_gc_actual(Potion *, PN, PN);
 PN potion_gc_fixed(Potion *, PN, PN);
 
 PN potion_parse(Potion *, PN, char*);
+PN potion_syntax(Potion *, const char *);
+PN potion_syntax_compile(Potion *, PN, PN);
 PN potion_vm_proto(Potion *, PN, PN, ...);
 PN potion_vm_class(Potion *, PN, PN);
 PN potion_vm(Potion *, PN, PN, PN, PN_SIZE, PN * volatile);

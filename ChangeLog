@@ -1,4 +1,6 @@
 v0.4
+        * Added Syntax objects: Syntax potion, Syntax compile(name, greg-source),
+          parse, parsefile (from p2).
         * Added the pcre library: PCRE2 regular expressions (bundled 3rd/pcre).
         * Added native filter and map methods to table and tuple.
         * Added a reduce method to tuple. (Peter Arthur)

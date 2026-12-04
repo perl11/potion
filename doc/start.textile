@@ -600,6 +600,7 @@ This are already in, but documented elsewhere[5]:
 * Exceptions for graceful error handling.
 * Asynchronous non-blocking IO in the @aio@ module.
 * Buffered stream FILE* IO in the @buffile@ module.
+* @Syntax@ objects: the potion parser, and greg grammars compiled at runtime to shared libraries (@Syntax compile(name, source)@).
 * PCRE2 regular expressions in the @pcre@ module: @String match@, @captures@, @all@, @match_at@, @subst@ and compiled @Regex@ objects.
 * @readline@ module providing a little repl if called without script
 * Optional, named and default signature arguments.

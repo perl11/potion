@@ -9,6 +9,7 @@
 /core/*.o
 /core/*.opic
 /core/syntax.c
+/.potion-syntax
 /test/api/potion-test
 /test/api/potion-test.exe
 /test/api/gc-test
