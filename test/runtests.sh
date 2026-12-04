@@ -10,6 +10,8 @@ EXPR=expr
 # make -s $cmd
 count=0; failed=0; pass=0
 EXT=pn;
+# windows finds the dlls of the modules (and their dependencies) along PATH
+case `uname -s` in MINGW*|MSYS*|CYGWIN*) export PATH="$PWD/lib:$PATH" ;; esac
 cmdi="$cmd -I"; cmdx="$cmdi -X"; 
 cmdc="$cmd -c"; extc=b
 QUIET=
@@ -66,22 +68,25 @@ while [ $pass -lt 3 ]; do
     ${ECHO} running $whattests
 
     for f in $what; do 
-	look=`cat $f | sed "/\#=>/!d; s/.*\#=> //"`
+	look=`cat $f | sed "/\#=>/!d; s/.*\#=> //" | tr -d '\015'`
 	#echo look=$look
 	if [ $t -eq 0 ]; then
 	    verbose $cmdi -B $f
-	    for=`$cmdi -B $f | sed "s/\n$//"`
+	    for=`$cmdi -B $f | tr -d '\015'`
 	elif [ $t -eq 1 ]; then
 	    $cmdc $f > /dev/null
 	    fb=$f$extc
 	    verbose $cmdi -B $fb
-	    for=`$cmdi -B $fb | sed "s/\n$//"`
+	    for=`$cmdi -B $fb | tr -d '\015'`
 	    rm -rf $fb
 	else
 	    verbose $cmdx $f
-	    for=`$cmdx $f | sed "s/\n$//"`
+	    for=`$cmdx $f | tr -d '\015'`
 	fi;
-	if [ "$look" != "$for" ]; then
+	if [ "$look" != "$for" ] && [ "$for" = "not connected" ] && grep -q "requires a TCP daemon on localhost port 80" "$f"; then
+	    ${ECHO}
+	    ${ECHO} "skipping $f: no TCP daemon on localhost port 80"
+	elif [ "$look" != "$for" ]; then
 	    ${ECHO}
 	    ${ECHO} "** $f: expected <$look>, but got <$for>"
 	    failed=`expr $failed + 1`
