@@ -6,6 +6,7 @@
 // (c) 2008 why the lucky stiff, the freelance professor
 //
 #include <stdio.h>
+#include <string.h>
 #include <stdlib.h>
 #include <stdarg.h>
 #include "potion.h"
@@ -39,14 +40,31 @@ PN potion_lookup_str(Potion *P, const char *str) {
   return potion_lookup_strn(P, str, strlen(str));
 }
 
+/* the source of a string copy may be the chars of another GC string (PN_STR_PTR(x)):
+ * the allocation can move or free that string, so copy such a source first */
+static int potion_in_gc_heap(Potion *P, const void *p) {
+  struct PNMemory *M = P->mem;
+  return M && (((const char *)p > (const char *)M->birth_lo && (const char *)p < (const char *)M->birth_hi) ||
+               ((const char *)p > (const char *)M->old_lo && (const char *)p < (const char *)M->old_hi));
+}
+
 PN potion_str(Potion *P, const char *str) {
   PN val = potion_lookup_str(P, str);
   if (val == PN_NIL) {
     size_t len = strlen(str);
-    vPN(String) s = PN_ALLOC_N(PN_TSTRING, struct PNString, len + 1);
+    char *tmp = NULL;
+    vPN(String) s;
+    if (potion_in_gc_heap(P, str)) {
+      tmp = malloc(len + 1);
+      if (!tmp) potion_allocation_error();
+      memcpy(tmp, str, len + 1);
+      str = tmp;
+    }
+    s = PN_ALLOC_N(PN_TSTRING, struct PNString, len + 1);
     s->len = (PN_SIZE)len;
     PN_MEMCPY_N(s->chars, str, char, len);
     s->chars[len] = '\0';
+    free(tmp);
     val = potion_add_str(P, (PN)s);
   }
   return val;
@@ -54,12 +72,21 @@ PN potion_str(Potion *P, const char *str) {
 
 PN potion_str2(Potion *P, char *str, size_t len) {
   PN exist = PN_NIL;
+  char *tmp = NULL;
+  vPN(String) s;
 
-  vPN(String) s = PN_ALLOC_N(PN_TSTRING, struct PNString, len + 1);
+  if (potion_in_gc_heap(P, str)) {
+    tmp = malloc(len + 1);
+    if (!tmp) potion_allocation_error();
+    memcpy(tmp, str, len);
+    str = tmp;
+  }
+  s = PN_ALLOC_N(PN_TSTRING, struct PNString, len + 1);
   s->len = (PN_SIZE)len;
   assert(len < 0x10000000);
   PN_MEMCPY_N(s->chars, str, char, len);
   s->chars[len] = '\0';
+  free(tmp);
 
   exist = potion_lookup_strn(P, s->chars, s->len);
   if (exist == PN_NIL) {
@@ -72,9 +99,16 @@ PN potion_strcat(Potion *P, char *str, char *str2) {
   PN exist = PN_NIL;
   int len = strlen(str);
   int len2 = strlen(str2);
-  vPN(String) s = PN_ALLOC_N(PN_TSTRING, struct PNString, len+len2+1);
-  PN_MEMCPY_N(s->chars, str,  char, len);
-  PN_MEMCPY_N(s->chars+len, str2, char, len2);
+  /* the arguments may point into the GC heap (PN_STR_PTR(s)): the allocation
+   * below can move or free those strings, so concatenate into a temp first */
+  char *tmp = malloc(len + len2 + 1);
+  vPN(String) s;
+  if (!tmp) potion_allocation_error();
+  memcpy(tmp, str, len);
+  memcpy(tmp + len, str2, len2);
+  s = PN_ALLOC_N(PN_TSTRING, struct PNString, len+len2+1);
+  PN_MEMCPY_N(s->chars, tmp, char, len+len2);
+  free(tmp);
   s->chars[len+len2] = '\0';
   s->len = len+len2;
   exist = potion_lookup_strn(P, s->chars, s->len);
