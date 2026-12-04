@@ -273,6 +273,13 @@ PN_F potion_jit_proto(Potion *P, PN proto) {
    * must have room below rsp */
   if (protoargs < 6) protoargs = 6;
 #endif
+#ifdef _WIN64
+  /* Win64: argument n >= 4 is stored at 8*n(%rsp), above the 32 byte shadow space, so every
+   * outgoing argument needs a word (SysV only has the arguments beyond the sixth on the stack).
+   * The C helpers called by the jit take up to 5 arguments (potion_obj_set, potion_def_method),
+   * and every call site is padded with nil up to 10 C slots (X86_PAD_MAX). */
+  if (protoargs < 12) protoargs = 12;
+#endif
   /* the widest call of this function: P, closure and self + the arguments are written below the
    * stack pointer; only the nested protos' arities were counted, so a call with more arguments
    * than any nested sub (9 arguments to a sub with none, a wide native) overwrote the frame.
