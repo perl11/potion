@@ -1,5 +1,5 @@
 ///\file callcc.c
-/// creation and calling of continuations, in non-portable asm, x86 only yet
+/// creation and calling of continuations, in non-portable asm: x86, x86-64 (SysV and Win64), aarch64
 //
 // NOTE: these hacks make use of the frame pointer, so they must
 // be compiled -fno-omit-frame-pointer!
@@ -63,6 +63,15 @@ static void potion_x86_cont_restore(PN *start, PN *end, PN *stack) {
 }
 #endif
 
+/* The first stack word of the copy. The x86 restore starts one word above the saved sp.
+   On aarch64 the word at the saved sp is callcc's own frame record (saved x29, x30) with
+   gcc, which puts the frame record at the bottom of the frame: it must be copied too. */
+#if defined(__aarch64__)
+# define PN_CC_FIRST 0
+#else
+# define PN_CC_FIRST 1
+#endif
+
 /**\memberof PNCont
   "yield" method
   \param self PNCont
@@ -122,8 +131,35 @@ PN potion_continuation_yield(Potion *P, PN cl, PN self) {
              :"%rax", "%rbx", "memory"
             );
   }
+#elif defined(__aarch64__)
+  {
+    /* As on Win64: copy the stack back below the saved sp, then jump to the
+       __builtin_setjmp receiver in potion_callcc (buffer in stack[4..8]: fp, label,
+       sp), which returns through callcc's own epilogue. That epilogue restores the
+       callee-saved registers from the copied frame and authenticates the return
+       address (paciasp/autiasp of -mbranch-protection) with the same sp it was
+       signed with. The receiver is entered with br x16, which its bti j (or the
+       bti c of a pointer-authenticated function) accepts. */
+    PN *cs = cc->stack;
+    __asm__ volatile(
+      "ldr x9, [%1, #8]\n"        /* the saved sp */
+      "mov sp, x9\n"
+      "add x10, %1, #72\n"        /* the copy: stack + 4 + PN_SAVED_REGS */
+   "1: ldr x11, [x10], #8\n"
+      "str x11, [%0], #8\n"
+      "cmp %0, %2\n"
+      "b.ls 1b\n"                 /* start .. end inclusive */
+      "ldr x29, [%1, #32]\n"      /* __builtin_setjmp buffer: fp, label, sp */
+      "ldr x16, [%1, #40]\n"
+      "ldr x9, [%1, #48]\n"
+      "mov sp, x9\n"
+      "br x16\n"
+      : "+r"(start)
+      : "r"(cs), "r"(end)
+      : "x9", "x10", "x11", "x16", "memory");
+  }
 #else
-  fprintf(stderr, "** TODO: callcc/yield does not work outside of X86 yet.\n");
+  fprintf(stderr, "** TODO: callcc/yield is unsupported on this architecture.\n");
 #endif
 #ifdef DEBUG
   if (!P->strings || !P->lobby || !P->mem)
@@ -143,7 +179,7 @@ PN potion_callcc(Potion *P, PN cl, PN self) {
   PN *start, *sp1 = P->mem->cstack, *sp2, *sp3;
 #if defined(DEBUG) && (PN_SIZE_T == 8)
   if ((_PN)sp1 & 0xF) {
-    fprintf(stderr,"P->mem->cstack=0x%lx ", (_PN)sp1);
+    fprintf(stderr,"P->mem->cstack=0x%llx ", (unsigned long long)(_PN)sp1);
     potion_fatal("stack not 16byte aligned");
   }
 #endif
@@ -162,20 +198,26 @@ PN potion_callcc(Potion *P, PN cl, PN self) {
     potion_fatal("invalid stack direction");
     return 0;
   }
-  cc = PN_ALLOC_N(PN_TCONT, struct PNCont, sizeof(PN) * (n + 3 + PN_SAVED_REGS));
-  cc->len = n + 3;
+  /* the GC marks stack[3] .. stack[len-1]: also the saved registers, and len is the
+     size of the object when it is copied */
+  cc = PN_ALLOC_N(PN_TCONT, struct PNCont, sizeof(PN) * (n + 3 + PN_SAVED_REGS + (1 - PN_CC_FIRST)));
+  cc->len = n + 3 + PN_SAVED_REGS + (1 - PN_CC_FIRST);
   cc->stack[0] = (PN)sp1;
   cc->stack[1] = (PN)sp2;
   cc->stack[2] = (PN)sp3;
   cc->stack[3] = PN_NIL;
   DBG_vt("\ncallcc: start=%p, end=%p, cc=%p\n", start, sp2, cc->stack);
-#if defined(_WIN64)
+#if defined(_WIN64) || defined(__aarch64__)
   /* Win64 gcc keeps %rbp in the middle of the frame, below the saved rbx/rsi/rdi, so the SysV
      "leave; ret" resume does not work. __builtin_setjmp stores rbp, a resume label and rsp in
      stack[4..8], and gcc then treats every register as clobbered at the label: callcc's
      prologue/epilogue save and restore ALL callee-saved registers (incl. xmm6-15) in the frame
      that is copied below. yield jumps to the label with the copied frame, and callcc returns
-     through its normal epilogue. */
+     through its normal epilogue.
+     aarch64: gcc puts the frame record at the bottom of a -O0 frame, so the "ldp x29, x30;
+     ret" resume of clang's frame layout does not work there, and a naked restore would have
+     to authenticate the return address signed by -mbranch-protection. The setjmp receiver
+     needs neither. */
   if (__builtin_setjmp((void **)(cc->stack + 4)))
     return (PN)cc; /* resumed by potion_continuation_yield */
 #elif defined(__x86_64__) || defined(__i386__) || defined(_M_X64) || defined(_M_IX86)
@@ -193,16 +235,16 @@ PN potion_callcc(Potion *P, PN cl, PN self) {
 #endif
 
 // avoid wrong asan stack underflow, caught in memcpy
-#if defined(__clang__) && defined(__SANITIZE_ADDRESS__)
+#if defined(__SANITIZE_ADDRESS__)
   {
-    PN *s = start + 1;
+    PN *s = start + PN_CC_FIRST; /* stay a loop, not an intercepted memcpy call */
     PN *d = cc->stack + 4 + PN_SAVED_REGS;
-    for (int i=0; i < n - 1; i++) {
+    for (int i=0; i < n - PN_CC_FIRST; i++) {
       *d++ = *s++;
     }
   }
 #else
-  PN_MEMCPY_N((char *)(cc->stack + 4 + PN_SAVED_REGS), start + 1, PN, n - 1);
+  PN_MEMCPY_N((char *)(cc->stack + 4 + PN_SAVED_REGS), start + PN_CC_FIRST, PN, n - PN_CC_FIRST);
 #endif
 // stack-buffer-underflow sanity check, should not overwrite P
 #ifdef DEBUG
