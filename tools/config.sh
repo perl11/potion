@@ -34,7 +34,9 @@ JIT_X86=`echo "$TARGET" | sed "/86/!d"`
 JIT_PPC=`echo "$TARGET" | sed "/powerpc/!d"`
 JIT_I686=`echo "$TARGET" | sed "/i686/!d"`
 JIT_AMD64=`echo "$TARGET" | sed "/amd64/!d"`
-JIT_ARM=`echo "$TARGET" | sed "/arm/!d"`
+# core/vm-arm.c is an AArch64 jit; 32-bit arm uses the bytecode VM
+JIT_ARM=`echo "$TARGET" | sed -e "/aarch64/b" -e "/arm64/b" -e d`
+JIT_ARM32=`echo "$TARGET" | sed "/arm/!d"`
 JIT_X86_64=`echo "$TARGET" | sed "/x86_64/!d"`
 if [ "$ICC" != "" ]; then
     TARGET=`$CC -V 2>&1 | sed -e "/running on/b" -e "s,.*running on,," -e d`
@@ -42,7 +44,7 @@ if [ "$ICC" != "" ]; then
     JIT_X86=`echo "$TARGET" | sed "/IA-32/!d"`
     JIT_AMD64=`echo "$TARGET" | sed "/Intel(R) 64/!d"`
     JIT_X86_64=`echo "$TARGET" | sed "/Intel(R) 64/!d"`
-    JIT_ARM=`echo "$TARGET" | sed "/arm/!d"`
+    JIT_ARM=`echo "$TARGET" | sed -e "/aarch64/b" -e "/arm64/b" -e d`
 fi
 CROSS=0
 
@@ -118,6 +120,8 @@ elif [ "$2" = "jit" ]; then
     echo "PPC"
   elif [ "$JIT_ARM" != "" ]; then
     echo "ARM"
+  elif [ "$JIT_ARM32" != "" ]; then
+    : # no 32-bit arm jit: empty JIT_TARGET, JIT=0
   else
     echo "UNKNOWN"
   fi

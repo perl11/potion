@@ -1,4 +1,6 @@
 v0.4
+        * Added the AArch64 (ARM64) JIT, from p2: Linux aarch64 and macOS arm64
+          (MAP_JIT). See doc/ARM64-JIT.md. 32-bit arm runs the bytecode VM.
         * Added the C backend --compile=c (program or -DPOTION_MODULE module)
           and --compile=exe (embedded bytecode), from p2. potion --compile
           exits with 1 on failure. load: dots in parent directories are no

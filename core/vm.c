@@ -262,6 +262,15 @@ PN_F potion_jit_proto(Potion *P, PN proto) {
 	  need-30/(PN_SIZE_T/4)+1, need, 30/(PN_SIZE_T/4)-1);
 #endif
   //assert((((need + 1) * sizeof(PN)) < 0x7f));
+#if defined(POTION_JIT_TARGET) && (POTION_JIT_TARGET == POTION_ARM)
+  /* the arm jit passes self and the arguments of OP_CALL in the outgoing
+     area of its frame, below the registers: reserve the largest call */
+  for (pos = 0; pos < PN_OP_LEN(f->asmb); pos++) {
+    PN_OP op = PN_OP_AT(f->asmb, pos);
+    if (op.code == OP_CALL && op.b - op.a > protoargs)
+      protoargs = op.b - op.a;
+  }
+#endif
   rsp = (need + protoargs) * sizeof(PN);
 
   target->stack(P, f, &asmb, rsp);
@@ -305,9 +314,9 @@ PN_F potion_jit_proto(Potion *P, PN proto) {
       CASE_OP(SELF, (P, f, &asmb, pos, need, 0, 0, 0))   // prepare an object method for calling
 						// R[a+1] := R[b]; R[a] := R[b][RK[c]]
       CASE_OP(GETLOCAL, (P, f, &asmb, pos, regs, 0, 0, 0))// read a local into a register
-      CASE_OP(SETLOCAL, (P, f, &asmb, pos, regs, 0, 0, 0))// write a register value into a local
+      CASE_OP(SETLOCAL, (P, f, &asmb, pos, regs, need, 0, 0))// write a register value into a local
       CASE_OP(GETUPVAL, (P, f, &asmb, pos, lregs, 0, 0, 0))// read an upvalue (upper scope)
-      CASE_OP(SETUPVAL, (P, f, &asmb, pos, lregs, 0, 0, 0))// write to an upvalue
+      CASE_OP(SETUPVAL, (P, f, &asmb, pos, lregs, need, 0, 0))// write to an upvalue
       CASE_OP(GLOBAL, (P, f, &asmb, pos, need, 0, 0, 0))	 // returns a global (for get or set)
       CASE_OP(NEWTUPLE, (P, f, &asmb, pos, need, 0, 0, 0))// create tuple
       CASE_OP(GETTUPLE, (P, f, &asmb, pos, need, 0, 0, 0))// get tuple key (fast and unsafe)
@@ -325,10 +334,10 @@ PN_F potion_jit_proto(Potion *P, PN proto) {
       CASE_OP(POW, (P, f, &asmb, pos, need, 0, 0, 0))
       CASE_OP(NEQ, (P, f, &asmb, pos, need, 0, 0, 0))
       CASE_OP(EQ, (P, f, &asmb, pos, need, 0, 0, 0))	// if ((RK[b] == RK[c]) ~= a) then PC++
-      CASE_OP(LT, (P, f, &asmb, pos, 0, 0, 0, 0))	// if ((RK[b] <  RK[c]) ~= a) then PC++
-      CASE_OP(LTE, (P, f, &asmb, pos, 0, 0, 0, 0))	// if ((RK[b] <= RK[c]) ~= a) then PC++
-      CASE_OP(GT, (P, f, &asmb, pos, 0, 0, 0, 0))
-      CASE_OP(GTE, (P, f, &asmb, pos, 0, 0, 0, 0))
+      CASE_OP(LT, (P, f, &asmb, pos, need, 0, 0, 0))	// if ((RK[b] <  RK[c]) ~= a) then PC++
+      CASE_OP(LTE, (P, f, &asmb, pos, need, 0, 0, 0))	// if ((RK[b] <= RK[c]) ~= a) then PC++
+      CASE_OP(GT, (P, f, &asmb, pos, need, 0, 0, 0))
+      CASE_OP(GTE, (P, f, &asmb, pos, need, 0, 0, 0))
       CASE_OP(BITN, (P, f, &asmb, pos, need, 0, 0, 0))
       CASE_OP(BITL, (P, f, &asmb, pos, need, 0, 0, 0))
       CASE_OP(BITR, (P, f, &asmb, pos, need, 0, 0, 0))
@@ -446,7 +455,8 @@ PN potion_vm_neq(Potion *P, PN a, PN b) {
   }
 }
 
-static PN potion_sig_check(Potion *P, struct PNClosure *cl, int arity, int numargs) {
+/* the argument count check of OP_CALL, also used by the arm jit */
+PN potion_sig_check(Potion *P, struct PNClosure *cl, int arity, int numargs) {
   if (numargs > 0) {  //allow fun() to return the closure
     if (numargs < cl->minargs)
       return potion_error

@@ -32,7 +32,7 @@ ifeq (${JIT_PPC},1)
 SRC += core/vm-ppc.c
 endif
 ifeq (${JIT_ARM},1)
-SRC += core/vm-arm.c # not yet ready
+SRC += core/vm-arm.c
 endif
 endif
 
@@ -217,6 +217,8 @@ $(foreach o,${OBJS},core/table.${o} ): core/table.c core/potion.h core/config.h 
  core/khash.h core/table.h
 $(foreach o,${OBJS},core/vm.${o} ): core/vm.c core/potion.h core/config.h core/internal.h \
  core/opcodes.h core/asm.h core/khash.h core/table.h core/vm-dis.c
+$(foreach o,${OBJS},core/vm-arm.${o} ): core/vm-arm.c core/compile-c.h core/potion.h core/config.h \
+ core/internal.h core/opcodes.h core/asm.h core/khash.h core/table.h
 $(foreach o,${OBJS},core/vm-ppc.${o} ): core/vm-ppc.c core/potion.h core/config.h core/internal.h \
  core/opcodes.h core/asm.h
 $(foreach o,${OBJS},core/vm-x86.${o} ): core/vm-x86.c core/potion.h core/config.h core/internal.h \
