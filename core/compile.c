@@ -1233,11 +1233,16 @@ PN potion_source_load(Potion *P, PN cl, PN buf) {
       PN_MEMCPY_N(ptr, PN_STR_PTR(val), char, PN_STR_LEN(val)); \
       ptr += PN_STR_LEN(val); \
     } else if (PN_IS_DBL(val)) { \
-      PN str = potion_num_string(P, PN_NIL, val); \
-      PN count = ((PN_STR_LEN(str)+1) << 4) | 2; \
+      /* no allocation here: a collection would move the output buffer under start/ptr */ \
+      char dbuf[PN_DBL_STRSIZE]; \
+      int dlen = snprintf(dbuf, sizeof dbuf, "%.16f", ((struct PNDouble *)val)->value); \
+      PN count; \
+      while (dlen > 0 && dbuf[dlen - 1] == '0') dlen--; \
+      if (dbuf[dlen - 1] == '.') dlen++; \
+      count = (((PN)dlen+1) << 4) | 2; \
       WRITE_PN(count, ptr); \
-      PN_MEMCPY_N(ptr, PN_STR_PTR(str), char, PN_STR_LEN(str)); \
-      ptr += PN_STR_LEN(str); \
+      PN_MEMCPY_N(ptr, dbuf, char, dlen); \
+      ptr += dlen; \
     } else { \
       PN cval = (PN_IS_PTR(val) ? PN_NIL : val); \
       WRITE_PN(cval, ptr); \
@@ -1251,19 +1256,12 @@ PN potion_source_load(Potion *P, PN cl, PN buf) {
     WRITE_TUPLE(tup, ptr) WRITE_CONST(PN_TUPLE_AT(tup, i), ptr); \
   })
 #define WRITE_PROTOS(tup, ptr) ({ \
-    WRITE_TUPLE(tup, ptr) ptr += potion_proto_dumpbc(P, PN_TUPLE_AT(tup, i), \
-        out, (char *)ptr - PN_STR_PTR(out)); \
+    WRITE_TUPLE(tup, ptr) ptr += potion_proto_dumpbc_raw(P, PN_TUPLE_AT(tup, i), (char *)ptr); \
   })
 
-///\memberof PNProto
-/// compile to bytecode
-///\param proto  PNProto
-///\param out    PNBytes output buffer
-///\param pos    long where to add at out
-///\return char* ptr - start
-long potion_proto_dumpbc(Potion *P, PN proto, PN out, long pos) {
+/* the dump never allocates (a collection would move OUT under the pointers): it writes to a plain buffer */
+static long potion_proto_dumpbc_raw(Potion *P, PN proto, char *start) {
   vPN(Proto) f = (struct PNProto *)proto;
-  char *start = PN_STR_PTR(out) + pos;
   u8 *ptr = (u8 *)start;
   //TODO extern (by name)
   WRITE_CONST(f->name, ptr);
@@ -1281,6 +1279,16 @@ long potion_proto_dumpbc(Potion *P, PN proto, PN out, long pos) {
   return (char *)ptr - start;
 }
 
+///\memberof PNProto
+/// compile to bytecode
+///\param proto  PNProto
+///\param out    PNBytes output buffer
+///\param pos    long where to add at out
+///\return the number of bytes written
+long potion_proto_dumpbc(Potion *P, PN proto, PN out, long pos) {
+  return potion_proto_dumpbc_raw(P, proto, PN_STR_PTR(out) + pos);
+}
+
 ///\memberof PNSource
 /// dump to bytecode
 // Low TODO: dump to a stream (if we have not enough memory)
@@ -1295,7 +1303,7 @@ static long potion_proto_bcsize(Potion *P, PN proto) {
   for (t = 0; t < 5; t++)
     for (i = 0; PN_IS_TUPLE(tups[t]) && i < PN_TUPLE_LEN(tups[t]); i++) {
       PN v = PN_TUPLE_AT(tups[t], i);
-      n += 48 + (PN_IS_STR(v) ? (long)PN_STR_LEN(v) : 0);
+      n += 48 + (PN_IS_STR(v) ? (long)PN_STR_LEN(v) : PN_IS_DBL(v) ? PN_DBL_STRSIZE : 0);
     }
   if (PN_IS_STR(f->name)) n += (long)PN_STR_LEN(f->name);
   if (PN_IS_STR(f->source)) n += (long)PN_STR_LEN(f->source);
@@ -1307,17 +1315,23 @@ static long potion_proto_bcsize(Potion *P, PN proto) {
 PN potion_source_dumpbc(Potion *P, PN cl, PN proto, PN options) {
   if (PN_PROTO(proto)->cfunc)
     return potion_error(P, potion_str(P, "C-compiled prototypes cannot be serialized as bytecode"), 0, 0, 0);
-  PN pnb = potion_bytes(P, sizeof(struct PNBHeader) + potion_proto_bcsize(P, proto));
+  long size = (long)sizeof(struct PNBHeader) + potion_proto_bcsize(P, proto), used;
+  char *raw = (char *)malloc(size);
+  PN pnb;
   struct PNBHeader h;
+  if (!raw) potion_allocation_error();
   DBG_c("compile bc\n");
   PN_MEMCPY_N(h.sig, POTION_SIG, u8, 4);
   h.major = POTION_MAJOR;
   h.minor = POTION_MINOR;
   h.vmid = POTION_VMID;
   h.pn = (u8)sizeof(PN);
-  PN_MEMCPY(PN_STR_PTR(pnb), &h, struct PNBHeader); // coverity[uninit_use_in_call:FALSE]
-  PN_STR_LEN(pnb) = (long)sizeof(struct PNBHeader) +
-    potion_proto_dumpbc(P, proto, pnb, sizeof(struct PNBHeader));
+  memcpy(raw, &h, sizeof(struct PNBHeader)); // coverity[uninit_use_in_call:FALSE]
+  used = (long)sizeof(struct PNBHeader) + potion_proto_dumpbc_raw(P, proto, raw + sizeof(struct PNBHeader));
+  pnb = potion_bytes(P, used);
+  memcpy(PN_STR_PTR(pnb), raw, used);
+  PN_STR_LEN(pnb) = used;
+  free(raw);
   return pnb;
 }
 

@@ -71,6 +71,9 @@ typedef unsigned char u8;
   Ai * Am; \
 })
 
+/// a buffer for "%.16f" of any double: 309 integer digits of DBL_MAX, sign, point, 16 decimals
+#define PN_DBL_STRSIZE 400
+
 /// .pnb binary dump header
 struct PNBHeader {
   u8 sig[4];
