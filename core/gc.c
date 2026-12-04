@@ -149,6 +149,7 @@ PN_SIZE potion_mark_stack(Potion *P, int type) {
     r += pngc_mark_array(P, (_PN *)&P->line, 1, type);
     r += pngc_mark_array(P, (_PN *)&P->source, 1, type);
     r += pngc_mark_array(P, (_PN *)&P->input, 1, type); /* the source text read by the parser: a young string moves in a minor GC */
+    r += pngc_mark_array(P, (_PN *)&P->unclosed, 1, type); /* parser named-block-endings string */
     return r;
   }
 }
