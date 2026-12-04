@@ -578,15 +578,18 @@ void potion_x86_setlocal(Potion *P, struct PNProto * volatile f, PNAsm * volatil
   if (up) { // upvals need to be deref'd
     X86_MOV_RBP(0x8B, regs + op.b); 			// mov %rsp(B) %rax
     ASMS("\xF6\xC0\x01" 				// test 0x1 %al
-	 "\x75"); ASM(X86C(19,20, 0,0)); 		// jnz a
+	 "\x75"); ASM(X86C(19,20, 0,0) + 2); 		// jnz a
     ASMS("\xF7\xC0"); ASMI(PN_REF_MASK); 		// test REFMASK %eax
-    ASM(0x74); ASM(X86C(11,12, 0,0)); 			// jz a
+    ASM(0x74); ASM(X86C(11,12, 0,0) + 2); 		// jz a
     ASMS("\x81\x38"); ASMI(PN_TWEAK); 			// cmpq WEAK (%rax) # 0x250004
-    ASM(0x75); ASM(X86C(3,4, 0,0)); 			// jnz a
+    ASM(0x75); ASM(X86C(3,4, 0,0) + 2); 		// jnz a
     X86_PRE(); ASM(0x89); ASM(0x50);
-               ASM(sizeof(struct PNObject)); 		// mov N(%rax) %rax
+               ASM(sizeof(struct PNObject)); 		// mov %rdx N(%rax)
+    // the box got the value; like the VM, do not overwrite the box in the local
+    ASM(0xEB); ASM(X86_PRE_T + 1 + ((regs + op.b) > X86C(31,15, 0,0) ? 5 : 2)); // jmp end
   }
   X86_PRE(); ASM(0x89); ASM_MOV_EBP(0x55, regs + op.b)// a: mov %rdx %rsp(B)
+  // end:
   if (up) { /* the box (or the new value) may be old while the value is young: write barrier */
     X86_ARGO(start - 3, 0);
     X86_ARGO(regs + op.b, 1);
