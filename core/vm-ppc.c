@@ -10,6 +10,8 @@ the powerpc jit (32-bit only), unfinished!
 #include "internal.h"
 #include "opcodes.h"
 #include "asm.h"
+#include "khash.h"
+#include "table.h"
 
 /**\par STACK LAYOUT
 
