@@ -151,6 +151,33 @@ PN potion_table_remove(Potion *P, PN cl, PN self, PN key) {
   return self;
 }
 
+///\memberof PNTable
+/// "delete" method. remove key from hash and return its old value (nil if absent)
+///\param key PN
+///\return the removed value PN
+PN potion_table_delete(Potion *P, PN cl, PN self, PN key) {
+  vPN(Table) t = (vPN(Table))potion_fwd(self);
+  DBG_CHECK_TYPE(t,PN_TTABLE);
+  unsigned k = kh_get(PN, t, key);
+  PN v = PN_NIL;
+  if (k != kh_end(t)) {
+    v = kh_val(PN, t, k);
+    kh_del(PN, t, k);
+    PN_TOUCH(self);
+  }
+  return v;
+}
+
+///\memberof PNTable
+/// "exists" method. true if key is present (even with a nil value)
+///\param key PN
+///\return PN_TRUE or PN_FALSE
+PN potion_table_exists(Potion *P, PN cl, PN self, PN key) {
+  vPN(Table) t = (vPN(Table))potion_fwd(self);
+  DBG_CHECK_TYPE(t,PN_TTABLE);
+  return PN_BOOL(kh_get(PN, t, key) != kh_end(t));
+}
+
 /// helper function for potion_table_put:"put", accepts tuple or table
 ///\param key PN
 ///\param value PN
@@ -531,6 +558,20 @@ PN potion_tuple_first(Potion *P, PN cl, PN self) {
   DBG_CHECK_TUPLE(self);
   if (PN_TUPLE_LEN(self) < 1) return PN_NIL;
   return PN_TUPLE_AT(self, 0);
+}
+
+///\memberof PNTuple
+/// "table" method. convert a flat Tuple of alternating key/value
+/// items (k1, v1, k2, v2, ...) into a new PNTable, pairing items
+/// positionally. A trailing key without a value is dropped.
+///\return PNTable
+PN potion_tuple_table(Potion *P, PN cl, PN self) {
+  DBG_CHECK_TUPLE(self);
+  PN t = potion_table_empty(P);
+  PN_SIZE i, len = PN_TUPLE_LEN(self);
+  for (i = 0; i + 1 < len; i += 2)
+    t = potion_table_put(P, PN_NIL, t, PN_TUPLE_AT(self, i), PN_TUPLE_AT(self, i + 1));
+  return t;
 }
 
 ///\memberof PNTuple
@@ -957,6 +998,8 @@ void potion_table_init(Potion *P) {
   potion_method(tbl_vt, "length", potion_table_length, 0);
   potion_method(tbl_vt, "put", potion_table_put, "key=o,value=o");
   potion_method(tbl_vt, "remove", potion_table_remove, "index=o");
+  potion_method(tbl_vt, "delete", potion_table_delete, "key=o");
+  potion_method(tbl_vt, "exists", potion_table_exists, "key=o");
   potion_method(tbl_vt, "string", potion_table_string, 0);
   potion_method(tbl_vt, "clone", potion_table_clone, 0);
   potion_method(tbl_vt, "slice", potion_table_slice, "|keys=u");
@@ -978,6 +1021,7 @@ void potion_table_init(Potion *P) {
   potion_method(tpl_vt, "join", potion_tuple_join, "|sep=S");
   potion_method(tpl_vt, "last", potion_tuple_last, 0);
   potion_method(tpl_vt, "length", potion_tuple_length, 0);
+  potion_method(tpl_vt, "table", potion_tuple_table, 0);
   potion_method(tpl_vt, "print", potion_tuple_print, 0);
   potion_method(tpl_vt, "pop", potion_tuple_pop, 0);
   potion_method(tpl_vt, "push", potion_tuple_append, "value=o");
