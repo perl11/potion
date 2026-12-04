@@ -1,0 +1,4 @@
+x = (1,3)
+y = (1,2)
+(y cmp(x), y cmp(y), x cmp(y), nil cmp(nil), true cmp(false), false cmp(true))
+#=> (-1, 0, 1, 0, 1, -1)
