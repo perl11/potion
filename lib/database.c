@@ -46,7 +46,7 @@ potion_database_callback(void *callback, int argc, char **argv, char **azColName
                          argv[i] ? PN_STR(argv[i]) : PN_NIL);
       }
       // Now call the callback with the table
-      cb->method(P, (PN)cb, (PN)cb, (PN)table);
+      { PN args[2] = { (PN)cb, table }; potion_call(P, (PN)cb, 2, args); } /* the ABI bridge: Apple arm64 */
     }
   }
   return 0;
