@@ -463,18 +463,19 @@ PN_F potion_jit_proto(Potion *P, PN proto) {
 
 #if (defined(__clang__) && \
      ((!defined(__apple_build_version__) &&                       \
-       ((__clang_major__ > 3) || (__clang_major__ == 3 && __clang_minor__ >= 4))) \
+       ((__clang_major__ > 3) || (__clang_major__ == 3 && __clang_minor__ >= 8))) \
       || (defined(__apple_build_version__) && (__clang_major__ >= 7))))  \
   || (defined(__GNUC__) && __GNUC__ >= 5)
-/* integer op overflow promotes to double, not bigint yet. */
+/* integer op overflow promotes to double, not bigint yet. The type generic builtins
+   check the pointer-wide intptr_t (long has 32 bit on Win64). */
 # define PN_VM_MATH3(name, oper, ov)				  \
   if (PN_IS_INT(reg[op.a]) && PN_IS_INT(reg[op.b])) {		  \
-    if (__builtin_##ov##_overflow(PN_INT(reg[op.a]), PN_INT(reg[op.b]), (long*)&val) \
-        || ((long)val > PN_INT(LONG_MAX))                         \
-        || ((long)val < PN_INT(LONG_MIN)))                       \
+    if (__builtin_##ov##_overflow(PN_INT(reg[op.a]), PN_INT(reg[op.b]), (intptr_t*)&val) \
+        || ((intptr_t)val > PN_INT(INTPTR_MAX))                   \
+        || ((intptr_t)val < PN_INT(INTPTR_MIN)))                 \
       reg[op.a] = potion_double(P, PN_DBL(reg[op.a]) oper PN_DBL(reg[op.b])); \
     else                                                          \
-      reg[op.a] = PN_NUM((long)val);                              \
+      reg[op.a] = PN_NUM((intptr_t)val);                          \
   }                                                                \
   else                                                             \
     reg[op.a] = potion_obj_##name(P, reg[op.a], reg[op.b]);
@@ -865,9 +866,9 @@ reentry:
            reg[op.a] = potion_obj_get(P, PN_NIL, reg[op.a], reg[op.b]))
       CASE(SETPATH,
            potion_obj_set(P, PN_NIL, reg[op.a], reg[op.a + 1], reg[op.b]))
-      CASE(ADD, PN_VM_MATH3(add, +, saddl))
-      CASE(SUB, PN_VM_MATH3(sub, -, ssubl))
-      CASE(MULT,PN_VM_MATH3(mult, *, smull))
+      CASE(ADD, PN_VM_MATH3(add, +, add))
+      CASE(SUB, PN_VM_MATH3(sub, -, sub))
+      CASE(MULT,PN_VM_MATH3(mult, *, mul))
       CASE(DIV, PN_VM_MATH2(div, /))
       CASE(REM, PN_VM_MATH2(rem, %))
       CASE(POW, reg[op.a] = PN_NUM((int)pow((double)PN_INT(reg[op.a]),
