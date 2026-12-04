@@ -47,7 +47,7 @@ PN_C_MATH2(bitr, >>)
 
 #define PN_C_NUMCMP(name, cmp) \
 static inline PN pn_c_##name(Potion *P, PN x, PN y) { \
-  if (PN_IS_INT(x) && PN_IS_INT(y)) return PN_BOOL(x cmp y); \
+  if (PN_IS_INT(x) && PN_IS_INT(y)) return PN_BOOL(PN_INT(x) cmp PN_INT(y)); \
   PN_CHECK_NUM(x); PN_CHECK_NUM(y); \
   return PN_BOOL(PN_DBL(x) cmp PN_DBL(y)); \
 }

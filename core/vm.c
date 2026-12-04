@@ -349,7 +349,7 @@ PN_F potion_jit_proto(Potion *P, PN proto) {
                     (uintptr_t)&jmpc, 0))		// PC += sBx
       CASE_OP(TEST, (P, f, &asmb, pos, 0, 0, 0, 0))	// if not (R[a] <=> C) then PC++
       CASE_OP(NOT, (P, f, &asmb, pos, 0, 0, 0, 0))	// a = not b
-      CASE_OP(CMP, (P, f, &asmb, pos, 0, 0, 0, 0))
+      CASE_OP(CMP, (P, f, &asmb, pos, need, 0, 0, 0))
       CASE_OP(TESTJMP, (P, f, &asmb, pos, (uintptr_t)jmps, (uintptr_t)offs,
                         (uintptr_t)&jmpc, 0))
       CASE_OP(NOTJMP, (P, f, &asmb, pos, (uintptr_t)jmps, (uintptr_t)offs,
@@ -453,6 +453,10 @@ PN potion_vm_neq(Potion *P, PN a, PN b) {
   } else {
     return PN_BOOL(a != b);
   }
+}
+
+PN potion_vm_cmp(Potion *P, PN a, PN b) {
+  return potion_send(a, PN_cmp, b);
 }
 
 /* the argument count check of OP_CALL, also used by the arm jit */
@@ -777,7 +781,7 @@ reentry:
 #else
       CASE(NOT, reg[op.a] = PN_BOOL(!PN_TEST(reg[op.a])))
 #endif
-      CASE(CMP, reg[op.a] = PN_NUM(PN_INT(reg[op.b]) - PN_INT(reg[op.a])))
+      CASE(CMP, reg[op.a] = potion_vm_cmp(P, reg[op.a], reg[op.b]))
       CASE(NEQ,
            DBG_t("\t; %s!=%s", STRINGIFY(reg[op.a]), STRINGIFY(reg[op.b]));
 	   PN_VM_CMP(0))

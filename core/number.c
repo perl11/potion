@@ -396,12 +396,12 @@ static PN potion_dbl_abs(Potion *P, PN cl, PN self) {
 static PN potion_num_cmp(Potion *P, PN cl, PN self, PN n) {
   if (PN_IS_DBL(self)) {
     double d1 = ((struct PNDouble *)self)->value;
-    double d2 = PN_DBL(potion_send(PN_number, n));
+    double d2 = PN_DBL(potion_send(n, PN_number));
     return d1 < d2 ? PN_NUM(-1) : d1 == d2 ? PN_ZERO : PN_NUM(1);
   } else {
     long n1, n2;
     n1 = PN_INT(self);
-    n2 = PN_IS_INT(n) ? PN_INT(n) : PN_INT(potion_send(PN_number, n));
+    n2 = PN_IS_INT(n) ? PN_INT(n) : PN_INT(potion_send(n, PN_number));
     return n1 < n2 ? PN_NUM(-1) : n1 == n2 ? PN_ZERO : PN_NUM(1);
   }
 }

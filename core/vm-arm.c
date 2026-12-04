@@ -679,17 +679,14 @@ void potion_arm_gte(Potion *P, struct PNProto * volatile f, PNAsm * volatile *as
   a64_compare(P, f, asmp, pos, start, A64_GE, potion_arm_gte_slow, 1);
 }
 
-/* R[a] = PN_NUM(PN_INT(R[b]) - PN_INT(R[a])), as the VM */
-void potion_arm_cmp(Potion *P, struct PNProto * volatile f, PNAsm * volatile *asmp, PN_SIZE pos) {
+/* R[a] = R[a] <=> R[b]: -1, 0 or 1 by the receiver's cmp method, as the VM */
+void potion_arm_cmp(Potion *P, struct PNProto * volatile f, PNAsm * volatile *asmp, PN_SIZE pos, long start) {
   PN_OP op = PN_OP_AT(f->asmb, pos);
-  a64_load(P, asmp, A64_IP0, op.b);
-  a64_load(P, asmp, A64_IP1, op.a);
-  A64(0x9341fe10u);                                  /* asr x16, x16, #1 */
-  A64(0x9341fe31u);                                  /* asr x17, x17, #1 */
-  A64(0xcb110210u);                                  /* sub x16, x16, x17 */
-  A64(0xd37ffa10u);                                  /* lsl x16, x16, #1 */
-  A64(0xb2400210u);                                  /* orr x16, x16, #1 */
-  a64_store(P, asmp, A64_IP0, op.a);
+  a64_arg_P(P, asmp, start);
+  a64_load(P, asmp, 1, op.a);
+  a64_load(P, asmp, 2, op.b);
+  a64_call(P, asmp, potion_vm_cmp);
+  a64_store(P, asmp, 0, op.a);
 }
 
 /* R[a] = ~R[b]: a tagged integer n gives PN_NUM(~PN_INT(n)) == -n */

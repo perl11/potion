@@ -146,5 +146,6 @@ __attribute__ ((noinline)) void potion_esp(void **);
 PN potion_vm_eq(Potion *, PN, PN);
 PN potion_vm_neq(Potion *, PN, PN);
 PN potion_sig_check(Potion *, struct PNClosure *, int, int);
+PN potion_vm_cmp(Potion *, PN, PN);
 
 #endif

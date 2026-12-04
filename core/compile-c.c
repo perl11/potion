@@ -241,7 +241,7 @@ static int c_function(CEmitter *e, PN proto) {
         OUT("  r[%d] = pn_c_%s(P, r[%d], r[%d]); if (PN_TYPE(r[%d]) == PN_TERROR) return r[%d];\n",a,op.code==OP_DIV?"div":op.code==OP_REM?"rem":op.code==OP_POW?"pow":op.code==OP_BITL?"bitl":"bitr",a,b,a,a); break;
       case OP_BITN: OUT("  r[%d] = pn_c_bitn(P, r[%d]);\n",a,b); break;
       case OP_NOT: OUT("  r[%d] = PN_BOOL(!PN_TEST(r[%d]));\n",a,a); break;
-      case OP_CMP: OUT("  r[%d] = PN_NUM(PN_INT(r[%d]) - PN_INT(r[%d]));\n",a,b,a); break;
+      case OP_CMP: OUT("  r[%d] = potion_vm_cmp(P, r[%d], r[%d]);\n",a,a,b); break;
       case OP_EQ: case OP_NEQ:
         OUT("  r[%d] = potion_vm_%s(P, r[%d], r[%d]);\n", a, op.code == OP_EQ ? "eq" : "neq", a, b); break;
       case OP_LT: case OP_LTE: case OP_GT: case OP_GTE: {
