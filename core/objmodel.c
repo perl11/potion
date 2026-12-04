@@ -311,8 +311,24 @@ static inline long potion_obj_find_ivar(Potion *P, PN self, PN ivar) {
   if (t > PN_TUSER) {
     PN ivars = ((struct PNVtable *)PN_VTABLE(t))->ivars;
     if (ivars != PN_NIL) {
-      PN found = potion_tuple_bsearch(P, 0, ivars, ivar);
-      return found == PN_FALSE ? -1 : found;
+      // potion_tuple_bsearch() requires its tuple sorted by PN_UNIQ, but
+      // potion_vm_class() (core/vm.c) builds this ivars tuple straight
+      // from the class body's declaration order, unsorted -- a binary
+      // search over it silently misses entries whose UNIQ puts them on
+      // the "wrong" side of the probed midpoint (seen on NetBSD once
+      // the JIT -- whose ivfunc accessor took this same lookup via a
+      // generated linear compare chain, masking the bug -- got disabled
+      // there for W^X: "expected <((45, 65, 27, 89), ...)>, but got
+      // <((45, nil, 27, 89), ...)>", the first/last ivars silently
+      // returning nil). This path is only reached without a JIT'd
+      // ivfunc, so a plain linear scan is both correct and cheap
+      // (ivars tuples are a handful of fields per class).
+      PNUniq xu = PN_UNIQ(ivar);
+      struct PNTuple *it = PN_GET_TUPLE(ivars);
+      long i;
+      for (i = 0; i < it->len; i++)
+        if (PN_UNIQ(it->set[i]) == xu)
+          return i;
     }
   }
   return -1;
@@ -342,6 +358,9 @@ PN potion_proto_method(Potion *P, PN cl, PN self, PN args) {
 PN potion_getter_method(Potion *P, PN cl, PN self) {
   return PN_CLOSURE(cl)->data[0];
 }
+/// set once a `lookup` method other than the builtin is defined; until then
+/// potion_bind can call potion_lookup directly instead of sending it
+static int potion_lookup_overridden;
 /// define a method for a class
 PN potion_def_method(Potion *P, PN closure, PN self, PN key, PN method) {
   int ret;
@@ -351,6 +370,7 @@ PN potion_def_method(Potion *P, PN closure, PN self, PN key, PN method) {
   unsigned k = kh_put(PN, vt->methods, key, &ret);
   PN_QUICK_FWD(struct PNTable *, vt->methods);
   PN_TOUCH(vt->methods);
+  PN_TOUCH(vt); /* vt may be old (calloc'ed) and now points to the young, possibly moved table: record it before the allocations below */
 
   if (!PN_IS_CLOSURE(method)) {
     if (PN_IS_PROTO(method)) {
@@ -367,6 +387,8 @@ PN potion_def_method(Potion *P, PN closure, PN self, PN key, PN method) {
     PN_CLOSURE(method)->name = key;
 
   kh_val(PN, vt->methods, k) = method;
+  if (key == PN_lookup && PN_IS_CLOSURE(method) && PN_CLOSURE(method)->method != (PN_F)potion_lookup)
+    potion_lookup_overridden = 1;
   PN_TOUCH(self);
 
 #ifdef JIT_MCACHE
@@ -411,7 +433,7 @@ PN potion_bind(Potion *P, PN rcv, PN msg) {
     vt = PN_VTABLE(t);
   }
   while (1) {
-    closure = ((msg == PN_lookup) && (t == PN_TVTABLE))
+    closure = (!potion_lookup_overridden || ((msg == PN_lookup) && (t == PN_TVTABLE)))
       ? potion_lookup(P, 0, vt, msg)
       : potion_send(vt, PN_lookup, msg);
     if (closure || !((struct PNVtable *)vt)->parent) break;
