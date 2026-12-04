@@ -114,7 +114,7 @@ pkg/${PKGBIN}-devel.tar.gz: ${GREG} bin/potion-s${EXE} lib/libpotion.a
 	cp core/*.h			dist/include/potion/
 	rm dist/include/potion/potion.h dist/include/potion/config.h
 	-cp -r doc/*.textile doc/html	dist/share/potion/doc/
-	-cp -r doc/latex I*.md doc/I*.md dist/share/potion/doc/
+	-cp -r doc/latex I*.md doc/*.md dist/share/potion/doc/
 	-cp -r doc/ref/*			dist/share/potion/doc/ref/
 	cp -r test/*			dist/share/potion/test/
 	-mkdir -p pkg

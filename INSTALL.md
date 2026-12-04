@@ -1,6 +1,11 @@
 # ~ building potion ~
 
-Normally
+The bundled libraries libuv and pcre2 are git submodules under `3rd/`.
+Fetch them once after cloning (and after a pull that moves them):
+
+    $ git submodule update --init
+
+Then normally
 
     $ make
 
@@ -37,8 +42,8 @@ gcc-4.6.3 is broken, at least on ubuntu.
     perl is only needed because of BSD/darwin sed problems
 
     run-time:
-    libuv (later: pcre, libtomath) is included, but external
-    should choose to use existing packages. see `dist.mak`
+    libuv (lib/aio) and pcre2 (lib/pcre) are included as git submodules
+    under 3rd/, but external packages should choose to use existing ones. see `dist.mak`
 
     optional:
 

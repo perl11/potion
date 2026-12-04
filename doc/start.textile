@@ -601,8 +601,8 @@ This are already in, but documented elsewhere[5]:
 * Asynchronous non-blocking IO in the @aio@ module.
 * Buffered stream FILE* IO in the @buffile@ module.
 * @--compile=c@ writes the script as C (one function per closure, no VM or JIT at run time), to build as a program or a loadable module; @--compile=exe@ builds an executable with the embedded bytecode.
-* @Syntax@ objects: the potion parser, and greg grammars compiled at runtime to shared libraries (@Syntax compile(name, source)@).
-* PCRE2 regular expressions in the @pcre@ module: @String match@, @captures@, @all@, @match_at@, @subst@ and compiled @Regex@ objects.
+* @Syntax@ objects: the potion parser, and greg grammars compiled at runtime to shared libraries (@Syntax compile(name, source)@), see doc/syntax.md.
+* PCRE2 regular expressions in the @pcre@ module: @String match@, @captures@, @all@, @match_at@, @subst@ and compiled @Regex@ objects, see doc/pcre.md.
 * @readline@ module providing a little repl if called without script
 * Optional, named and default signature arguments.
 
