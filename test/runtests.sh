@@ -95,13 +95,6 @@ while [ $pass -lt 3 ]; do
 	    ${ECHO}
 	    ${ECHO} "** $f: expected <$look>, but got <$for>"
 	    failed=`expr $failed + 1`
-	else
-	    # ${ECHO} -n .
-	    jit=`$cmd -v | ${SED} "/jit=1/!d"`
-	    if [ "$jit" = "" ]; then
-		${ECHO} "* skipping"
-		break
-	    fi
 	fi
 	count=`expr $count + 1`
     done

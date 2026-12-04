@@ -309,7 +309,7 @@ config.inc.echo:
 	@${ECHO} "GCC     = ${GCC}"
 	@${ECHO} "SANDBOX = ${SANDBOX}"
 	@${ECHO} "JIT     = ${JIT}"
-	@test -n ${JIT_TARGET} && ${ECHO} "JIT_${JIT_TARGET} = 1"
+	@if test -n "${JIT_TARGET}"; then ${ECHO} "JIT_${JIT_TARGET} = 1"; fi
 	@${ECHO} "DEBUG   = ${DEBUG}"
 
 config.h.echo:
@@ -323,8 +323,8 @@ config.h.echo:
 	@${ECHO} "#define POTION_LOADEXT \"${LOADEXT}\""
 	@${ECHO} "#define POTION_WIN32  ${WIN32}"
 	@${ECHO} "#define POTION_JIT    ${JIT}"
-	@test -n ${JIT_TARGET} && ${ECHO} "#define POTION_JIT_TARGET POTION_${JIT_TARGET}"
-	@test -n ${JIT_TARGET} && ${ECHO} "#define POTION_JIT_NAME " $(shell echo ${JIT_TARGET} | tr A-Z a-z)
+	@if test -n "${JIT_TARGET}"; then ${ECHO} "#define POTION_JIT_TARGET POTION_${JIT_TARGET}"; fi
+	@if test -n "${JIT_TARGET}"; then ${ECHO} "#define POTION_JIT_NAME " $(shell echo ${JIT_TARGET} | tr A-Z a-z); fi
 	@${ECHO} ${DEFINES} | perl -lpe's/-D(\w+)/\n#define \1 1/g; s/=/ /g; s{-I[a-z/:]* }{}g;'
 	@${ECHO}
 	@tools/config.sh "${CC}"
