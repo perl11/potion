@@ -308,7 +308,7 @@ lib/libpotion${DLL}: ${PIC_OBJ} ${EXTLIBDEPS} core/config.h core/potion.h
 
 ifeq (${WIN32},1)
 PATCH_PHLPAPI2 = sed -i -e"s,-lphlpapi2,-liphlpapi," 3rd/libuv/Makefile.am
-CROSSHOST = --host=$(subst -gcc,,${CC})
+CROSSHOST = --host=$(shell ${CC} -v 2>&1 | sed -n 's/^Target: //p')
 else
 PATCH_PHLPAPI2 = echo
 CROSSHOST =

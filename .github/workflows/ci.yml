@@ -61,7 +61,7 @@ jobs:
       run: |
         sudo apt-get update
         sudo apt-get install -y --no-install-recommends qemu-user qemu-user-binfmt gcc-powerpc-linux-gnu libc6-dev-powerpc-cross
-    - run: make check CC="powerpc-linux-gnu-gcc"
+    - run: make check CC="powerpc-linux-gnu-gcc" STRIP="powerpc-linux-gnu-strip"
       env:
         QEMU_LD_PREFIX: /usr/powerpc-linux-gnu
   aarch64:
