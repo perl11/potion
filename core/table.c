@@ -84,9 +84,8 @@ PN potion_table_each(Potion *P, PN cl, PN self, PN block) {
   unsigned k;
   DBG_CHECK_TYPE(t,PN_TTABLE);
   for (k = kh_begin(t); k != kh_end(t); ++k)
-    if (kh_exist(PN, t, k)) {
-      PN_CLOSURE(block)->method(P, block, P->lobby, kh_key(PN, t, k), kh_val(PN, t, k));
-    }
+    if (kh_exist(PN, t, k))
+      PN_CLOSURE_CALL3(P, block, P->lobby, kh_key(PN, t, k), kh_val(PN, t, k));
   return self;
 }
 
@@ -106,10 +105,9 @@ PN potion_table_map(Potion *P, PN cl, PN self, PN block) {
     if (kh_exist(PN, t, k)) {
       PN ret;
       if (with_val)
-        ret = PN_CLOSURE(block)->method(P, block, cl, kh_key(PN, t, k),
-                                                      kh_val(PN, t, k));
+        ret = PN_CLOSURE_CALL3(P, block, cl, kh_key(PN, t, k), kh_val(PN, t, k));
       else
-        ret = PN_CLOSURE(block)->method(P, block, cl, kh_key(PN, t, k));
+        ret = PN_CLOSURE_CALL2(P, block, cl, kh_key(PN, t, k));
       t2->set[i++] = ret;
     }
   PN_TOUCH(t2);
@@ -293,9 +291,9 @@ PN potion_table_filter(Potion *P, PN cl, PN self, PN block) {
     if (kh_exist(PN, t, k)) {
       PN key = kh_key(PN, t, k);
       if (with_val)
-        ret = PN_CLOSURE(block)->method(P, block, cl, key, kh_val(PN, t, k));
+        ret = PN_CLOSURE_CALL3(P, block, cl, key, kh_val(PN, t, k));
       else
-        ret = PN_CLOSURE(block)->method(P, block, cl, key);
+        ret = PN_CLOSURE_CALL2(P, block, cl, key);
       if (!PN_TEST(ret))
         potion_table_remove(P, PN_NIL, t2, key);
     }
@@ -462,9 +460,9 @@ PN potion_tuple_each(Potion *P, PN cl, PN self, PN block) {
   DBG_CHECK_TUPLE(self);
   PN_TUPLE_EACH(self, i, v, {
     if (with_index)
-      PN_CLOSURE(block)->method(P, block, P->lobby, v, PN_NUM(i));
+      PN_CLOSURE_CALL3(P, block, P->lobby, v, PN_NUM(i));
     else
-      PN_CLOSURE(block)->method(P, block, P->lobby, v);
+      PN_CLOSURE_CALL2(P, block, P->lobby, v);
   });
   return self;
 }
@@ -478,7 +476,7 @@ PN potion_tuple_map(Potion *P, PN cl, PN self, PN block) {
   PN_SIZE len = PN_TUPLE_LEN(self);
   NEW_TUPLE(t, len);
   PN_TUPLE_EACH(self, i, v, {
-    PN ret = PN_CLOSURE(block)->method(P, block, cl, v);
+    PN ret = PN_CLOSURE_CALL2(P, block, cl, v);
     SET(i, ret);
   });
   return (PN)t;
@@ -496,7 +494,7 @@ PN potion_tuple_reduce(Potion *P, PN cl, PN self, PN block, PN initial) {
     if(i == 0 && initial == PN_NIL)
       initial = v;
     else
-      initial = PN_CLOSURE(block)->method(P, block, P->lobby, initial, v);
+      initial = PN_CLOSURE_CALL3(P, block, P->lobby, initial, v);
   });
   return initial;
 }
@@ -514,9 +512,9 @@ PN potion_tuple_filter(Potion *P, PN cl, PN self, PN block) {
   PN tuple = potion_tuple_empty(P);
   PN_TUPLE_EACH(self, i, v, {
     if (with_index)
-      ret = PN_CLOSURE(block)->method(P, block, cl, v, PN_NUM(i));
+      ret = PN_CLOSURE_CALL3(P, block, cl, v, PN_NUM(i));
     else
-      ret = PN_CLOSURE(block)->method(P, block, cl, v);
+      ret = PN_CLOSURE_CALL2(P, block, cl, v);
     if (PN_TEST(ret))
       potion_tuple_push(P, tuple, v);
   });
@@ -795,9 +793,8 @@ void potion_sort_internal(Potion *P, PN cl, PN self, ///< sort data
 	}
       }
     } else {
-      vPN(Closure) c = PN_CLOSURE(cmp);
       for (i=from; i < to; i++) { // call cmp
-	if (PN_INT(c->method(P, cl, cmp, GET(i), pivot)) > 0)
+	if (PN_INT(PN_CLOSURE_CALL3(P, cmp, cmp, GET(i), pivot)) > 0)
 	  { SWAP(i, index); index++; }
       }
     }
@@ -846,7 +843,6 @@ PN potion_tuple_ins_sort(Potion *P, PN cl, PN self, PN cmp) {
   struct PNTuple *t = PN_GET_TUPLE(self);
   DBG_CHECK_TYPE(t,PN_TTUPLE);
   unsigned long i, j;
-  vPN(Closure) c;
   if (t->len < MAX_INS_SORT) {
     // simple insertion sort for smaller arrays (<13)
     if (cmp == PN_NIL) { // default: sort by uniq, not value
@@ -859,10 +855,9 @@ PN potion_tuple_ins_sort(Potion *P, PN cl, PN self, PN cmp) {
       }
     }
     else if (PN_IS_CLOSURE(cmp)) {
-      c = PN_CLOSURE(cmp);
       for (i = 1; i < t->len; i++) {
 	j = i;
-	while (j > 0 && PN_INT(c->method(P, cl, cmp, GET(j-1), GET(j))) > 0) {
+	while (j > 0 && PN_INT(PN_CLOSURE_CALL3(P, cmp, cmp, GET(j-1), GET(j))) > 0) {
 	  SWAP(j, j-1);
 	  j--;
 	}
