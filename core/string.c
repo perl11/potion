@@ -490,11 +490,11 @@ static PN potion_bytes_at(Potion *P, PN cl, PN self, PN index) {
  \return PNInteger (positive, negative or 0)
  \sa potion_tuple_sort. */
 static PN potion_str_cmp(Potion *P, PN cl, PN self, PN str) {
-  if (PN_IS_STR(str)) {
-    return PN_NUM(strcmp(PN_STR_PTR(self), PN_STR_PTR(str)));
-  } else {
-    return PN_NUM(strcmp(PN_STR_PTR(self), PN_STR_PTR(potion_send(str, PN_string))));
-  }
+  /* strcmp only promises the sign: glibc on aarch64 returns the byte difference */
+  int c = PN_IS_STR(str)
+    ? strcmp(PN_STR_PTR(self), PN_STR_PTR(str))
+    : strcmp(PN_STR_PTR(self), PN_STR_PTR(potion_send(str, PN_string)));
+  return PN_NUM(c < 0 ? -1 : c > 0 ? 1 : 0);
 }
 
 void potion_str_hash_init(Potion *P) {
