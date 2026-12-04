@@ -63,10 +63,43 @@ static void potion_x86_cont_restore(PN *start, PN *end, PN *stack) {
 }
 #endif
 
+#if defined(__aarch64__) && defined(__clang__)
+/* clang (macOS) keeps the frame record (x29, x30) at the top of the frame: p2's
+   restore from callcc's saved x19-x28 and frame pointer */
+__attribute__((naked, noreturn))
+static void potion_arm64_cont_restore(PN *start, PN *end, PN *stack) {
+  __asm__ volatile(
+    "mov x9, x0\n"
+    "mov x10, x1\n"
+    "mov x11, x2\n"
+    "ldr x12, [x11, #8]\n"
+    "ldr x29, [x11, #16]\n"
+    "mov sp, x12\n"
+    "add x9, x9, #8\n"
+    "add x12, x11, #112\n"
+    "1:\n"
+    "ldr x13, [x12], #8\n"
+    "str x13, [x9], #8\n"
+    "cmp x9, x10\n"
+    "b.ne 1b\n"
+    "ldr x0, [x11, #24]\n"
+    "str xzr, [x11, #24]\n"
+    "ldp x19, x20, [x11, #32]\n"
+    "ldp x21, x22, [x11, #48]\n"
+    "ldp x23, x24, [x11, #64]\n"
+    "ldp x25, x26, [x11, #80]\n"
+    "ldp x27, x28, [x11, #96]\n"
+    "mov sp, x29\n"
+    "ldp x29, x30, [sp], #16\n"
+    "ret\n"
+  );
+}
+#endif
+
 /* The first stack word of the copy. The x86 restore starts one word above the saved sp.
    On aarch64 the word at the saved sp is callcc's own frame record (saved x29, x30) with
    gcc, which puts the frame record at the bottom of the frame: it must be copied too. */
-#if defined(__aarch64__)
+#if defined(__aarch64__) && !defined(__clang__)
 # define PN_CC_FIRST 0
 #else
 # define PN_CC_FIRST 1
@@ -131,9 +164,11 @@ PN potion_continuation_yield(Potion *P, PN cl, PN self) {
              :"%rax", "%rbx", "memory"
             );
   }
+#elif defined(__aarch64__) && defined(__clang__)
+  potion_arm64_cont_restore(start, end, cc->stack);
 #elif defined(__aarch64__)
   {
-    /* As on Win64: copy the stack back below the saved sp, then jump to the
+    /* gcc: as on Win64: copy the stack back below the saved sp, then jump to the
        __builtin_setjmp receiver in potion_callcc (buffer in stack[4..8]: fp, label,
        sp), which returns through callcc's own epilogue. That epilogue restores the
        callee-saved registers from the copied frame and authenticates the return
@@ -207,7 +242,7 @@ PN potion_callcc(Potion *P, PN cl, PN self) {
   cc->stack[2] = (PN)sp3;
   cc->stack[3] = PN_NIL;
   DBG_vt("\ncallcc: start=%p, end=%p, cc=%p\n", start, sp2, cc->stack);
-#if defined(_WIN64) || defined(__aarch64__)
+#if defined(_WIN64) || (defined(__aarch64__) && !defined(__clang__))
   /* Win64 gcc keeps %rbp in the middle of the frame, below the saved rbx/rsi/rdi, so the SysV
      "leave; ret" resume does not work. __builtin_setjmp stores rbp, a resume label and rsp in
      stack[4..8], and gcc then treats every register as clobbered at the label: callcc's
@@ -232,6 +267,18 @@ PN potion_callcc(Potion *P, PN cl, PN self) {
            "mov %%edi, 0x14(%0);"
            "mov %%ebx, 0x18(%0)"::"r"(cc->stack));
 #endif
+#endif
+#if defined(__aarch64__) && defined(__clang__)
+  __asm__ volatile(
+    "stp x19, x20, [%0, #32]\n"
+    "stp x21, x22, [%0, #48]\n"
+    "stp x23, x24, [%0, #64]\n"
+    "stp x25, x26, [%0, #80]\n"
+    "stp x27, x28, [%0, #96]\n"
+    :
+    : "r"(cc->stack)
+    : "memory"
+  );
 #endif
 
 // avoid wrong asan stack underflow, caught in memcpy

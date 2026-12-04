@@ -100,8 +100,13 @@ int asprintf (char **string_ptr, const char *format, ...);
 // stack manipulation routines
 //
 #if defined(__aarch64__) || defined(_M_ARM64)
-// callcc keeps the __builtin_setjmp buffer (fp, resume label, sp) of its resume point
+#ifdef __clang__
+// callcc saves x19-x28 for the naked restore (clang has no __builtin_setjmp on aarch64)
+#define PN_SAVED_REGS 10
+#else
+// gcc: callcc keeps the __builtin_setjmp buffer (fp, resume label, sp) of its resume point
 #define PN_SAVED_REGS 5
+#endif
 #define POTION_ESP(p) __asm__("mov %0, sp" : "=r" (*p))
 #define POTION_EBP(p) __asm__("mov %0, x29" : "=r" (*p))
 #elif POTION_X86 == POTION_JIT_TARGET
