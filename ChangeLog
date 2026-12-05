@@ -18,6 +18,7 @@ v0.4
         * Fixed a crash on 33 byte string literals, the fatal error of a tuple
           cmp with a non-list, stale locals of reused frames, the method cache
           after a rehash, aio handles moved by the GC (from p2)
+        * libuv: upstream libuv (1.53), Aio_fs_poll removed (gone in libuv)
         * An installed potion finds its modules next to its library or binary;
           the JIT is turned off at configure time where W^X forbids it (from p2)
         * Debugger and interactive loop: :subs :classes :methods, breakpoints
