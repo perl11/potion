@@ -681,6 +681,12 @@ typedef enum {
 #endif
 } Potion_Flags;
 
+typedef void (*PotionCleanup)(Potion *, void *);
+struct PNCleanup {
+  PotionCleanup fn;
+  void *data;
+};
+
 /// the global interpreter state P. currently singleton (not threads yet)
 struct Potion_State {
   PN_OBJECT_HEADER;        ///< PNType vt; PNUniq uniq
@@ -708,6 +714,8 @@ struct Potion_State {
   PN unclosed;             ///< used by parser for named block endings
   PN **gc_roots;           ///< slots outside the GC heap which hold GC pointers, see potion_gc_root
   int ngc_roots, gc_roots_cap;
+  struct PNCleanup *cleanups; ///< deterministic cleanup for native allocations, see potion_cleanup_register
+  int ncleanups, cleanup_cap;
 };
 
 ///
@@ -928,6 +936,8 @@ static inline PN potion_type_default(char type) {
 ///
 Potion *potion_create(void *);
 void potion_destroy(Potion *);
+void potion_cleanup_register(Potion *, PotionCleanup, void *);
+void potion_cleanup_unregister(Potion *, PotionCleanup, void *);
 PN potion_error(Potion *, PN, long, long, PN);
 void potion_fatal(char *);
 void potion_allocation_error(void);
