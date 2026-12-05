@@ -134,7 +134,7 @@ the x86 and x86_64 jit.
 // and handles doubles. The old inline SSE path read 8(%reg) for every
 // non-int operand, which segfaulted on nil/true/false.
 #define X86_NUMCMP(iop, slowfn)                                            \
-        int slow_, slow2_, t1, e1, e2;							\
+        int slow_, slow2_, t1, e1, e2, e3, e4, e5;							\
         X86_PRE(); ASM(0x8B); ASM_MOV_EBP(0x55,op.a)	/* mov -A(%rbp) %rdx */ \
         X86_MOV_RBP(0x8B, op.b); 			/* mov -B(%rbp) %rax */ \
         ASMS("\xA8\x01");		 		/* test $1, %al */ \
@@ -155,7 +155,16 @@ the x86 and x86_64 jit.
         X86_PRE(); ASM(0xB8); ASMN(slowfn); 		/* mov &slowfn %rax */ \
         ASM(0xFF); ASM(0xD0); 				/* callq %rax */ \
         X86_MOV_RBP(0x89, op.a); 			/* mov %rax -A(%rbp) */ \
-        TAG_LABEL(e1); TAG_LABEL(e2);
+        /* a type error ends the function with the error, as in the VM (a while loop \
+           over nil < 40 ran forever) */ \
+        ASMS("\xA8\x01");		 		/* test $1, %al: an integer */ \
+        TAG_PREP(e3); ASM(0x75); ASM(0);		/* jne [end] */ \
+        X86_PRE(); ASMS("\xF7\xC0"); ASMI(PN_REF_MASK); /* test $~7, %rax: nil, bool */ \
+        TAG_PREP(e4); ASM(0x74); ASM(0);		/* je [end] */ \
+        ASM(0x81); ASM(0x38); ASMI(PN_TERROR);		/* cmpl $PN_TERROR, (%rax) */ \
+        TAG_PREP(e5); ASM(0x75); ASM(0);		/* jne [end] */ \
+        ASM(0xC9); ASM(0xC3);				/* leave; ret */ \
+        TAG_LABEL(e1); TAG_LABEL(e2); TAG_LABEL(e3); TAG_LABEL(e4); TAG_LABEL(e5);
 
 #if 0
 // eq/neq: cmp 2 atoms. cmp the dbl value if both are double or the immediate words.
@@ -1003,6 +1012,14 @@ static PN potion_x86_call_defaults(Potion *P, PN callable, PN argcn, PN a0, PN a
   return potion_call(P, callable, cl->arity + 1, args);
 }
 
+/* is the callee of an OP_CALL a jitted closure? Its error result ends the caller. */
+static int potion_x86_jitted(Potion *P, PN callable) {
+  vPN(Closure) cl;
+  if (!PN_IS_CLOSURE(callable)) return 0;
+  cl = PN_CLOSURE(callable);
+  return cl->extra > 0 && PN_IS_PROTO(cl->data[0]) && PN_PROTO(cl->data[0])->jit == cl->method;
+}
+
 // TODO: check for bytecode nodes and jit them as well?
 void potion_x86_call(Potion *P, struct PNProto * volatile f, PNAsm * volatile *asmp, PN_SIZE pos, long start) {
   PN_OP op = PN_OP_AT(f->asmb, pos);
@@ -1096,6 +1113,26 @@ void potion_x86_call(Potion *P, struct PNProto * volatile f, PNAsm * volatile *a
   DBG_t("\n");
   ASM(0xFF); ASM(0xD0); 				// callq *%rax
   if (argc <= X86_DEFAULTS_MAX) TAG_LABEL4(tag_end);
+  { /* an error which ended a jitted callee ends this function too, as in the VM (which
+       runs the callee in its own run-loop) and the arm64 jit */
+    int ok1, ok2, ok3, ok4;
+    ASMS("\xA8\x01");					// test $1, %al: an integer
+    TAG_PREP(ok1); ASM(0x75); ASM(0);			// jne [ok]
+    X86_PRE(); ASMS("\xF7\xC0"); ASMI(PN_REF_MASK);	// test $~7, %rax: nil, bool
+    TAG_PREP(ok2); ASM(0x74); ASM(0);			// je [ok]
+    ASM(0x81); ASM(0x38); ASMI(PN_TERROR);		// cmpl $PN_TERROR, (%rax)
+    TAG_PREP(ok3); ASM(0x75); ASM(0);			// jne [ok]
+    X86_MOV_RBP(0x89, op.a + 1);			// mov %rax %rbp(A+1): keep the error
+    X86_ARGO(start - 3, 0);				// P
+    X86_ARGO(op.a, 1);					// the callee
+    X86_PRE(); ASM(0xB8); ASMN(potion_x86_jitted);	// mov &potion_x86_jitted %rax
+    ASM(0xFF); ASM(0xD0);				// callq *%rax
+    ASM(0x85); ASM(0xC0);				// test %eax, %eax
+    X86_MOV_RBP(0x8B, op.a + 1);			// mov %rbp(A+1) %rax: the error
+    TAG_PREP(ok4); ASM(0x74); ASM(0);			// je [ok]: not jitted
+    ASM(0xC9); ASM(0xC3);				// leave; ret
+    TAG_LABEL(ok1); TAG_LABEL(ok2); TAG_LABEL(ok3); TAG_LABEL(ok4);
+  }
   X86_MOV_RBP(0x89, op.a); 				// mov %rax %rbp(A): disp32 beyond register 15
 }
 
