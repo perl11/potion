@@ -495,13 +495,13 @@ examples: pn
 relink-install: $(AIO_DEPS) bins libs ${GREG}
 	+@if [ -n "${RPATH}" ]; then \
 	  rm -f bin/potion${EXE} bin/potion-s${EXE} ${PNLIB} ${DYNLIBS}; \
-	  $(MAKE) bins libs RPATH="${RPATH_INSTALL}"; \
+	  $(MAKE) bins libs bin/potion-s${EXE} RPATH="${RPATH_INSTALL}"; \
 	fi
 
 # and back to the build tree, after the packages are made
 RELINK_BUILD = if [ -n "${RPATH}" ]; then \
 	  rm -f bin/potion${EXE} bin/potion-s${EXE} ${PNLIB} ${DYNLIBS}; \
-	  $(MAKE) bins libs; \
+	  $(MAKE) bins libs bin/potion-s${EXE}; \
 	fi
 
 dist: relink-install static
@@ -519,8 +519,9 @@ distcheck: core/version.h core/syntax.c
 tarball:
 	+$(MAKE) -f dist.mak $@ PREFIX="${PREFIX}"
 
+# the packages are made by dist (with the install rpath): dist.mak release would
+# make them again from the build tree, relinked back to its own lib
 release: distcheck dist
-	+$(MAKE) -f dist.mak $@ PREFIX="${PREFIX}"
 
 deploy: release
 	+$(MAKE) -f dist.mak $@ PREFIX="${PREFIX}"
@@ -548,14 +549,15 @@ endif
 
 docall: doc GTAGS ${CHM}
 chm: ${CHM}
+# doxygen skips the generated parser: it is moved aside, and back also when doxygen fails
 DOXY_PRE = doc/footer.sh > doc/footer.inc; \
-	test -f core/syntax.c && mv core/syntax.c core/syntax-c.tmp
-DOXY_POST = test -f core/syntax-c.tmp && mv core/syntax-c.tmp core/syntax.c
+	if test -f core/syntax.c; then mv core/syntax.c core/syntax-c.tmp; fi
+DOXY_POST = if test -f core/syntax-c.tmp; then mv core/syntax-c.tmp core/syntax.c; fi
 
 doxygen: ${DOCHTML} doc/html/files.html
 	@${ECHO} DOXYGEN -f core lib
 	@${DOXY_PRE}
-	@doxygen doc/Doxyfile
+	@doxygen doc/Doxyfile; r=$$?; ${DOXY_POST}; exit $$r
 doc/html/index.hhp: doc/html/files.html doc/Doxyfile.chm
 	@${ECHO} DOXYGEN doc/html/index.hhp
 	@${DOXY_PRE}
@@ -569,7 +571,7 @@ doc/html/files.html: ${SRC} doc/Doxyfile doc/footer.sh Makefile
 	@${ECHO} DOXYGEN core
 	@${DOXY_PRE}
 	-rm -rf doc/html/*
-	@doxygen doc/Doxyfile 2>&1 |egrep -v "  parameter 'P|self|cl'"
+	@doxygen doc/Doxyfile 2>&1 |egrep -v "  parameter 'P|self|cl'"; ${DOXY_POST}
 
 # perl11.org admins only. requires: doxygen pandoc global
 website:
