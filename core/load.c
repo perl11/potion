@@ -41,10 +41,12 @@ static PN potion_load_code(Potion *P, const char *filename) {
     PN_STR_PTR(buf)[stats.st_size] = '\0';
     code = potion_source_load(P, PN_NIL, buf);
     if (!PN_IS_PROTO(code)) {
-      result = potion_run(P, potion_send(
-	  potion_parse(P, buf, (char *)filename),
-          PN_compile, potion_str(P, filename), PN_NIL),
-        POTION_JIT);
+      code = potion_parse(P, buf, (char *)filename);
+      if (PN_TYPE(code) == PN_TERROR) /* a syntax error: the result of the load */
+        result = code;
+      else
+        result = potion_run(P, potion_send(code, PN_compile, potion_str(P, filename), PN_NIL),
+                            POTION_JIT);
     }
   } else {
     fprintf(stderr, "** could not read entire file: %s.", filename);

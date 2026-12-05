@@ -812,9 +812,12 @@ PN potion_debug(Potion *P, struct PNProto *f, PN self, PN_OP op, PN* reg, PN* st
           PN oldsig = f->sig;
 #endif
 	  PN code = potion_parse(P, potion_send(str, PN_STR("bytes")), "-d");
-
-          code = potion_send(code, PN_compile, (PN)f, PN_NIL);
-          printf("%s\n", AS_STR(potion_run(P, code, P->flags)));
+	  if (PN_TYPE(code) == PN_TERROR)
+	    printf("%s", AS_STR(code)); /* a syntax error: the debugger goes on */
+	  else {
+	    code = potion_send(code, PN_compile, (PN)f, PN_NIL);
+	    printf("%s\n", AS_STR(potion_run(P, code, P->flags)));
+	  }
 #if 0
           /* TODO cannot access the current upvals, regs, locals, values, paths yet */
 	  sig  = (struct PNTuple *) potion_tuple_with_size(P, 5);

@@ -1,0 +1,7 @@
+# a comparison type error ends the code with the error, in the VM and the jits (the x86
+# jit looped forever on nil < 4); a syntax error in eval is an Error, it does not exit
+loop = "i = nil, while (i < 4): i++. 1" eval
+call = "f = (): x = (nil < 1), 2.\nf()\n3" eval
+syntax = "foo bar(" eval
+(loop kind, call kind, syntax kind, "after")
+#=> (Error, Error, Error, after)

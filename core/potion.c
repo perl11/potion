@@ -129,8 +129,9 @@ static PN potion_cmd_exec(Potion *P, PN buf, char *filename, char *compile, char
     DBG_v("\n-- loaded --\n");
   } else {
     code = potion_parse(P, buf, filename);
-    if (!code || PN_TYPE(code) == PN_TERROR) {
-      potion_p(P, code);
+    if (!code || PN_TYPE(code) == PN_TERROR) { /* a syntax error */
+      if (code) fprintf(stderr, "%s", AS_STR(code));
+      potion_cmd_failed = 1;
       goto done;
     }
     DBG_v("\n-- parsed --\n");
@@ -465,7 +466,7 @@ int main(int argc, char *argv[]) {
       }
       PN obj = potion_send(line, potion_str(P, "eval"));
       PN s = potion_send(obj, PN_string);
-      if (obj && PN_TYPE(obj) == PN_TERROR) printf("%s\n", PN_IS_STR(s) ? PN_STR_PTR(s) : "");
+      if (obj && PN_TYPE(obj) == PN_TERROR) printf("%s", PN_IS_STR(s) ? PN_STR_PTR(s) : "\n"); /* ends with \n */
       else printf("=> %s\n", PN_IS_STR(s) ? PN_STR_PTR(s) : "");
       fflush(stdout);
     }

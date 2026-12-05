@@ -81,6 +81,13 @@ static inline PN pn_src_push(Potion *P, YYSTYPE *v) {
 
 static PN yylastline(struct _GREG *G, int pos);
 static int yysrc(struct _GREG *G, int pos);
+/* a syntax error is recorded, not printed with exit(1): potion_parse returns an Error
+   (eval and the interactive loop go on), and the message is taken from the parser's
+   buffer only (greg's yyerror read the rest of the line from stdin, the loop's next line) */
+static void yysyntax_error(struct _GREG *G, const char *message);
+static char yyerr_msg[512];
+static int yyerr_set, yyerr_line;
+#define YY_ERROR(message) yysyntax_error(G, message)
 static int yynode_line(Potion *P, int lineno, PN *line, PN a, PN b, PN c);
 static void yysrc_reset(Potion *P);
 %}
@@ -428,17 +435,16 @@ PN potion_parse(Potion *P, PN code, char *filename) {
   P->parse_roots = &root;
   P->fileno = PN_PUT(pn_filenames, PN_STR(filename));
 
-  if (!YY_NAME(parse)(G) || ((struct PNSource *)(P->source))->part != AST_CODE) {
-    vPN(Bytes) s = (vPN(Bytes)) code;
-    YY_ERROR("** Syntax error");
-    if (s->len > 80) s->chars[80] = '\0';
-    fprintf(stderr, "%s", s->chars);
+  yyerr_set = 0;
+  if (!YY_NAME(parse)(G) || yyerr_set || !P->source
+      || ((struct PNSource *)(P->source))->part != AST_CODE) {
+    if (!yyerr_set) YY_ERROR("Syntax error");
     P->source = PN_NIL;
   }
   P->parse_roots = root.prev;
   YY_NAME(parse_free)(G);
 
-  code = P->source;
+  code = yyerr_set ? potion_error(P, potion_str(P, yyerr_msg), yyerr_line, 0, PN_NIL) : P->source;
   P->source = oldsource;
   P->yypos = oldyypos;
   P->input = oldinput;
@@ -493,8 +499,13 @@ PN potion_sig(Potion *P, char *fmt) {
   root.ss = &G->ss; root.vals = &G->vals; root.nvals = &G->valslen;
   root.prev = P->parse_roots;
   P->parse_roots = &root;
-  if (!YY_NAME(parse_from)(G, yy_sig))
-    YY_ERROR("** Syntax error in signature");
+  yyerr_set = 0;
+  if (!YY_NAME(parse_from)(G, yy_sig) || yyerr_set) {
+    if (!yyerr_set) YY_ERROR("Syntax error in signature");
+    /* the signatures of the C functions: a programming error */
+    fprintf(stderr, "** %s\n", yyerr_msg);
+    exit(1);
+  }
   P->parse_roots = root.prev;
   YY_NAME(parse_free)(G);
 
@@ -582,4 +593,27 @@ static int yynode_line(Potion *P, int lineno, PN *line, PN a, PN b, PN c) {
     }
   }
   return lineno;
+}
+
+static void yysyntax_error(struct _GREG *G, const char *message) {
+  size_t n;
+  int p;
+  (void)yyerror; /* greg's default, replaced: it read stdin and exit(1)ed */
+  if (yyerr_set) return; /* the first error */
+  yyerr_set = 1;
+  yyerr_line = G->lineno;
+  n = snprintf(yyerr_msg, sizeof(yyerr_msg), "%s", message);
+  if (G->text && G->text[0] && n < sizeof(yyerr_msg))
+    n += snprintf(yyerr_msg + n, sizeof(yyerr_msg) - n, " near token '%s'", G->text);
+  if (G->pos < G->limit && n < sizeof(yyerr_msg)) {
+    n += snprintf(yyerr_msg + n, sizeof(yyerr_msg) - n, " before text \"");
+    for (p = G->pos; p < G->limit && n < sizeof(yyerr_msg) - 2
+           && G->buf[p] != '\n' && G->buf[p] != '\r'; p++)
+      yyerr_msg[n++] = G->buf[p];
+    if (n < sizeof(yyerr_msg) - 1) yyerr_msg[n++] = '"';
+    yyerr_msg[n < sizeof(yyerr_msg) ? n : sizeof(yyerr_msg) - 1] = '\0';
+  }
+  if (n < sizeof(yyerr_msg))
+    snprintf(yyerr_msg + n, sizeof(yyerr_msg) - n, " at %s:%d",
+             G->filename ? G->filename : "-", G->lineno);
 }
