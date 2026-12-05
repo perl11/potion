@@ -1,0 +1,3 @@
+# integer / and % truncate like C in the VM and the jits; a zero divisor gives inf or nan like a double
+((0 - 7) / 2, (0 - 7) % 2, 7 % (0 - 2), (0 - 1000000) / 7, 1 / 0, (0 - 1) / 0, 1 % 0, 0 / 0)
+#=> (-3, -1, 1, -142857, inf, -inf, nan, nan)

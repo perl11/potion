@@ -37,8 +37,8 @@ static inline PN pn_c_##name(Potion *P, PN x, PN y) { \
   if (PN_IS_INT(x) && PN_IS_INT(y)) return PN_NUM(PN_INT(x) oper PN_INT(y)); \
   return potion_obj_##name(P, x, y); \
 }
-PN_C_MATH2(div, /)
-PN_C_MATH2(rem, %)
+static inline PN pn_c_div(Potion *P, PN x, PN y) { return potion_div(P, x, y); }
+static inline PN pn_c_rem(Potion *P, PN x, PN y) { return potion_rem(P, x, y); }
 PN_C_MATH2(bitl, <<)
 PN_C_MATH2(bitr, >>)
 #undef PN_C_MATH2

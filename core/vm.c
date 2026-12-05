@@ -870,8 +870,8 @@ reentry:
       CASE(ADD, PN_VM_MATH3(add, +, add))
       CASE(SUB, PN_VM_MATH3(sub, -, sub))
       CASE(MULT,PN_VM_MATH3(mult, *, mul))
-      CASE(DIV, PN_VM_MATH2(div, /))
-      CASE(REM, PN_VM_MATH2(rem, %))
+      CASE(DIV, reg[op.a] = potion_div(P, reg[op.a], reg[op.b]))
+      CASE(REM, reg[op.a] = potion_rem(P, reg[op.a], reg[op.b]))
       CASE(POW, reg[op.a] = PN_NUM((int)pow((double)PN_INT(reg[op.a]),
 					    (double)PN_INT(reg[op.b]))))
 #ifdef P2

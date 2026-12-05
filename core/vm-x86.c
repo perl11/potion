@@ -761,30 +761,23 @@ void potion_x86_mult(Potion *P, struct PNProto * volatile f, PNAsm * volatile *a
   });
 }
 
+/* / and %: the C helpers (an inline idiv traps on a zero divisor, and the
+   promotion of an out-of-range quotient to a double belongs there too) */
+#define X86_DIVREM(fn) \
+  PN_OP op = PN_OP_AT(f->asmb, pos); \
+  X86_ARGO(start - 3, 0); 			/* mov &P 0(%esp) */ \
+  X86_ARGO(op.a, 1); 	  			/* mov A  1(%esp) */ \
+  X86_ARGO(op.b, 2); 	  			/* mov B  2(%esp) */ \
+  X86_PRE(); ASM(0xB8); ASMN(fn); 		/* mov &fn %rax */ \
+  ASM(0xFF); ASM(0xD0); 			/* callq %rax */ \
+  X86_MOV_RBP(0x89, op.a) 			/* mov %rax local */
+
 void potion_x86_div(Potion *P, struct PNProto * volatile f, PNAsm * volatile *asmp, PN_SIZE pos, long start) {
-  PN_OP op = PN_OP_AT(f->asmb, pos);
-  X86_MATH(1, potion_obj_div, {
-    ASMS("\xD1\xF8" 		// sar %rax
-	 "\xD1\xFA" 		// sar %edx
-	 "\x89\xD1" 		// mov %edx %ecx
-	 "\x89\xC2" 		// mov %eax %edx
-	 "\xC1\xFA\x1F" 	// sar 0x1f %edx
-	 "\xF7\xF9" 		// idiv %ecx
-	 "\x8D\x44\x00\x01");	// lea 0x1(%eax,%eax,1),%eax
-  });
+  X86_DIVREM(potion_div);
 }
 
 void potion_x86_rem(Potion *P, struct PNProto * volatile f, PNAsm * volatile *asmp, PN_SIZE pos, long start) {
-  PN_OP op = PN_OP_AT(f->asmb, pos);
-  X86_MATH(1, potion_obj_rem, {
-    ASMS("\xD1\xF8"	  	// sar %rax
-	 "\xD1\xFA" 		// sar %edx
-	 "\x89\xD1" 		// mov %edx %ecx
-	 "\x89\xC2" 		// mov %eax %edx
-	 "\xC1\xFA\x1F" 	// sar 0x1f %edx
-	 "\xF7\xF9" 		// idiv %ecx
-	 "\x8D\x44\x12\x01");   // lea 0x1(%edx,%edx,1),%eax
-  });
+  X86_DIVREM(potion_rem);
 }
 
 void potion_x86_pow(Potion *P, struct PNProto * volatile f, PNAsm * volatile *asmp, PN_SIZE pos, long start) {

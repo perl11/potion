@@ -547,7 +547,7 @@ static void a64_math(Potion *P, struct PNProto * volatile f, PNAsm * volatile *a
                      PN_SIZE pos, long start, int kind,
                      PNArmRet (*slow)(Potion *, PN, PN)) {
   PN_OP op = PN_OP_AT(f->asmb, pos);
-  size_t notint, ovf = 0, done;
+  size_t notint, ovf = 0, ovf2 = 0, done;
   a64_load(P, asmp, 1, op.a);
   a64_load(P, asmp, 2, op.b);
   A64(0x8a020030u);                                  /* and x16, x1, x2 */
@@ -575,6 +575,15 @@ static void a64_math(Potion *P, struct PNProto * volatile f, PNAsm * volatile *a
     default:
       A64(0x9341fc30u);                              /* asr x16, x1, #1 */
       A64(0x9341fc51u);                              /* asr x17, x2, #1 */
+      if (kind == ARM_DIV || kind == ARM_REM) {
+        /* a zero divisor (sdiv gives 0, not inf/nan) and min / -1 (beyond
+           the tagged range) go to the slow path */
+        ovf = a64_fwd(P, asmp, 0xb4000011u);         /* cbz x17, slow */
+        if (kind == ARM_DIV) {
+          A64(0xb100063fu);                          /* cmn x17, #1 */
+          ovf2 = a64_fwd(P, asmp, 0x54000000u | A64_EQ); /* b.eq slow */
+        }
+      }
       switch (kind) {
         case ARM_DIV:
           A64(0x9ad10e10u);                          /* sdiv x16, x16, x17 */
@@ -598,6 +607,7 @@ static void a64_math(Potion *P, struct PNProto * volatile f, PNAsm * volatile *a
   done = a64_fwd(P, asmp, 0x14000000u);              /* b done */
   a64_land(asmp, notint);
   if (ovf) a64_land(asmp, ovf);
+  if (ovf2) a64_land(asmp, ovf2);
   a64_arg_P(P, asmp, start);                         /* x1, x2: the operands */
   a64_call(P, asmp, slow);
   a64_result_or_return(P, asmp, op.a);

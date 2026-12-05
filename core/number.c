@@ -122,12 +122,37 @@ static PN potion_num_mult(Potion *P, PN cl, PN self, PN num) {
   PN_NUM_MATH_OVF(*, mul)
 }
 
+/// Integer / and %: truncating like C. A quotient beyond the tagged range
+/// (min / -1) and a division by zero (inf, nan) give a double, as the double
+/// division does. The integer division must not reach the CPU: x86 idiv
+/// traps on a zero divisor.
+static PN potion_int_divrem(Potion *P, intptr_t x, intptr_t y, int rem) {
+  if (y == 0) return potion_double(P, rem || x == 0 ? NAN : x > 0 ? INFINITY : -INFINITY);
+  if (rem) return PN_NUM(x % y);
+  if (y == -1 && -x > PN_INT(INTPTR_MAX)) return potion_double(P, -(double)x);
+  return PN_NUM(x / y);
+}
+/// a / b of any objects: inline for two integers (the VM, the jits, compiled C)
+PN potion_div(Potion *P, PN a, PN b) {
+  if (PN_IS_INT(a) && PN_IS_INT(b)) return potion_int_divrem(P, PN_INT(a), PN_INT(b), 0);
+  return potion_obj_div(P, a, b);
+}
+/// a % b of any objects
+PN potion_rem(Potion *P, PN a, PN b) {
+  if (PN_IS_INT(a) && PN_IS_INT(b)) return potion_int_divrem(P, PN_INT(a), PN_INT(b), 1);
+  return potion_obj_rem(P, a, b);
+}
+
 /**\memberof PNNumber
   "/" method
  \param num PNNumber
  \return PNInteger (if both are INT) or PNDouble */
 static PN potion_num_div(Potion *P, PN cl, PN self, PN num) {
-  PN_NUM_MATH(/)
+  DBG_CHECK_NUM(self);
+  DBG_CHECK_NUM(num);
+  if (PN_IS_INT(self) && PN_IS_INT(num))
+    return potion_int_divrem(P, PN_INT(self), PN_INT(num), 0);
+  return potion_double(P, PN_DBL(self) / PN_DBL(num));
 }
 
 /**\memberof PNNumber
@@ -136,7 +161,7 @@ static PN potion_num_div(Potion *P, PN cl, PN self, PN num) {
  \return PNInteger (if both are INT) or PNDouble */
 static PN potion_num_rem(Potion *P, PN cl, PN self, PN num) {
   if (PN_IS_INT(self) && PN_IS_INT(num))
-    return PN_NUM(PN_INT(self) % PN_INT(num));
+    return potion_int_divrem(P, PN_INT(self), PN_INT(num), 1);
   double x = PN_DBL(self), y = PN_DBL(num);
   int z = (int)(x / y);
   return potion_double(P, x - (y * (double)z));
@@ -202,13 +227,21 @@ static PN potion_int_mult(Potion *P, PN cl, PN self, PN num) {
   "/" method
  \param num PNInteger
  \return PNInteger */
-static PN potion_int_div(Potion *P, PN cl, PN self, PN num) { PN_INT_MATH(/) }
+static PN potion_int_div(Potion *P, PN cl, PN self, PN num) {
+  DBG_CHECK_INT(self);
+  DBG_CHECK_INT(num);
+  return potion_int_divrem(P, PN_INT(self), PN_INT(num), 0);
+}
 
 /**\memberof PNNumber
   "%" method, Integer division
  \param num PNInteger
  \return PNInteger */
-static PN potion_int_rem(Potion *P, PN cl, PN self, PN num) { PN_INT_MATH(%) }
+static PN potion_int_rem(Potion *P, PN cl, PN self, PN num) {
+  DBG_CHECK_INT(self);
+  DBG_CHECK_INT(num);
+  return potion_int_divrem(P, PN_INT(self), PN_INT(num), 1);
+}
 
 /**\memberof PNInteger
   "~" method, bitwise negation  \code ~ 0 #=> -1 \endcode
