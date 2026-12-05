@@ -306,6 +306,9 @@ char * addmodule(Potion *P, char *result, char *prefix, char *name) {
 
 int main(int argc, char *argv[]) {
   POTION_INIT_STACK(sp);
+#ifndef SANDBOX
+  potion_set_argv0(argv[0]);
+#endif
   Potion *P = potion_create(sp);
   int i;
   exec_mode_t exec = POTION_JIT ? EXEC_JIT : EXEC_VM;

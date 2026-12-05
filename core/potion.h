@@ -1084,6 +1084,7 @@ void potion_cont_init(Potion *);
 #ifndef SANDBOX
 void potion_file_init(Potion *);
 void potion_loader_init(Potion *);
+void potion_set_argv0(const char *);
 void potion_loader_add(Potion *, PN path);
 PN potion_load(Potion *, PN, PN, PN);
 char *potion_find_file(Potion *, char *str, PN_SIZE str_len);

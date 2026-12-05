@@ -346,6 +346,9 @@ PN potion_source_emitc(Potion *P, PN cl, PN self, PN options) {
   OUT("static PN run_program(Potion *P) {\n");
   OUT("  PN f = build_%d(P, PN_NIL);\n  return potion_c_run(P, f, P->lobby, PN_NIL, 0, NULL);\n}\n", root);
   OUT("DLLEXPORT PN potion_compiled_run(Potion *P) { return run_program(P); }\nDLLEXPORT void PN_C_CAT(Potion_Init_, POTION_MODULE_NAME)(Potion *P) {\n  PN result = run_program(P);\n  if (PN_TYPE(result) == PN_TERROR) potion_p(P, result);\n}\n#ifndef POTION_MODULE\nint main(int argc, char **argv) {\n  POTION_INIT_STACK(sp);\n");
+#ifndef SANDBOX
+  OUT("  potion_set_argv0(argv[0]);\n");
+#endif
   OUT("  Potion *P = potion_create(sp);\n");
   OUT("  PN av = PN_TUP0();\n  for (int i = 0; i < argc; i++) { PN s = potion_str(P, argv[i]); av = PN_PUSH(av, s); }\n");
   OUT("  potion_define_global(P, potion_str(P, \"argv\"), av);\n");
@@ -381,6 +384,9 @@ PN potion_source_emitexe(Potion *P, PN cl, PN self, PN options) {
   OUT("static const unsigned char bc[] = {\n%s\n};\n", text);
   free(text);
   OUT("int main(int argc, char **argv) {\n  POTION_INIT_STACK(sp);\n");
+#ifndef SANDBOX
+  OUT("  potion_set_argv0(argv[0]);\n");
+#endif
   OUT("  Potion *P = potion_create(sp);\n");
   OUT("  PN av = PN_TUP0();\n  for (int i = 0; i < argc; i++) { PN s = potion_str(P, argv[i]); av = PN_PUSH(av, s); }\n  potion_define_global(P, potion_str(P, \"argv\"), av);\n");
   OUT("  PN buf = potion_bytes(P, sizeof(bc));\n  memcpy(PN_STR_PTR(buf), bc, sizeof(bc));\n  PN_STR_PTR(buf)[sizeof(bc)] = 0;\n");

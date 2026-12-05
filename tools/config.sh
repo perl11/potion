@@ -114,12 +114,60 @@ elif [ "$2" = "target" ]; then
 elif [ "$2" = "cross" ]; then
     echo $CROSS
 elif [ "$2" = "jit" ]; then
+  # Probe whether this kernel actually allows PROT_WRITE|PROT_EXEC mmap'd
+  # memory to be written to then executed. Some BSDs (NetBSD) enforce W^X
+  # and refuse this at runtime ("potion_mmap(N,exec) failed": every JIT
+  # compile fatals), regardless of the CPU. Fall back to the bytecode VM
+  # (empty JIT_TARGET -> JIT=0) instead of building a JIT that cannot run.
+  # Only when the probe can run here: not cross-compiling, no mingw
+  # (VirtualAlloc allows RWX), and the target arch is the host's.
+  wxok() {
+    if [ "$CROSS" = "0" -a "$MINGW" = "0" ]; then
+      ARCHNORM="s,^i[3-6]86$,x86,; s,^amd64$,x86,; s,^x86_64$,x86,; s,^arm64$,aarch64,"
+      HOSTARCH=`uname -m | sed -e "$ARCHNORM"`
+      TARGETARCH=`echo "$TARGET" | sed -e "s,-.*,," -e "$ARCHNORM"`
+      if [ "$HOSTARCH" = "$TARGETARCH" ]; then
+        echo "#include <sys/mman.h>
+#include <string.h>
+#if defined(__APPLE__)
+#include <pthread.h>
+#endif
+int main() {
+  int flags = MAP_PRIVATE|MAP_ANON;
+#if defined(__APPLE__) && defined(MAP_JIT)
+  flags |= MAP_JIT;
+#endif
+  unsigned char *p = mmap(0, 4096, PROT_READ|PROT_WRITE|PROT_EXEC, flags, -1, 0);
+  if (p == MAP_FAILED) return 1;
+#if defined(__APPLE__) && defined(__aarch64__)
+  pthread_jit_write_protect_np(0);
+#endif
+#if defined(__aarch64__)
+  { unsigned int ret = 0xd65f03c0; memcpy(p, &ret, 4); }
+#else
+  p[0] = 0xc3;
+#endif
+#if defined(__APPLE__) && defined(__aarch64__)
+  pthread_jit_write_protect_np(1);
+#endif
+#if defined(__GNUC__) || defined(__clang__)
+  __builtin___clear_cache((char *)p, (char *)p + 4);
+#endif
+  ((void(*)(void))p)();
+  return 0;
+}" > $AC && $CCEX 2>/dev/null && $AOUT >/dev/null 2>&1; WX=$?
+        rm -f $AOUT
+        return $WX
+      fi
+    fi
+    return 0
+  }
   if [ "$JIT_X86$MINGW_GCC" != "" -o "$JIT_I686" != "" -o "$JIT_AMD64" != "" ]; then
-    echo "X86"
+    if wxok; then echo "X86"; fi
   elif [ "$JIT_PPC" != "" ]; then
     : # the ppc jit (vm-ppc.c, 32-bit only) is incomplete: empty JIT_TARGET, JIT=0
   elif [ "$JIT_ARM" != "" ]; then
-    echo "ARM"
+    if wxok; then echo "ARM"; fi
   elif [ "$JIT_ARM32" != "" ]; then
     : # no 32-bit arm jit: empty JIT_TARGET, JIT=0
   else
