@@ -267,6 +267,10 @@ void potion_loader_init(Potion *P) {
     if (potion_own_libdir(dir, sizeof dir)) {
 #ifdef _WIN32
       /* the dlls are typically next to the exe, or in <bindir>/lib/potion; a build tree has <bindir>/../lib/potion */
+      /* a module is loaded with LOAD_WITH_ALTERED_SEARCH_PATH (dlfcn-win32): its imports
+         (libpotion.dll, libuv-2.dll next to potion.exe) are searched in the module's own
+         directory, not in the exe's. Add that one to the dll search. */
+      SetDllDirectoryA(dir);
       PN_PUSH(pn_loader_path, potion_str(P, dir));
       snprintf(sub, sizeof sub, "%s\\lib\\potion", dir); PN_PUSH(pn_loader_path, potion_str(P, sub));
       snprintf(sub, sizeof sub, "%s\\..\\lib\\potion", dir); PN_PUSH(pn_loader_path, potion_str(P, sub));
