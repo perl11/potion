@@ -238,12 +238,14 @@ static PN potion_arm_tuple_get_reg(PN tuple, PN index) {
 }
 
 /* The slow paths of the inline integer ops: the operands are not both
-   integers, or the integer result overflows the tagged range. */
+   integers, or the integer result overflows the tagged range. As in the VM
+   only an error result ends the function: other operands are sent the
+   operator ("x" + "0" returned "x0" from the function). */
 #define ARM_SLOW(name) \
 static PNArmRet potion_arm_##name##_slow(Potion *P, PN a, PN b) { \
   PNArmRet r; \
-  r.error = !(PN_IS_INT(a) && PN_IS_INT(b)) && !(PN_IS_NUM(a) && PN_IS_NUM(b)); \
   r.value = pn_c_##name(P, a, b); \
+  r.error = PN_TYPE(r.value) == PN_TERROR; \
   return r; \
 }
 ARM_SLOW(add)
