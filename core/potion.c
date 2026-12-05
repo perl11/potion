@@ -290,15 +290,17 @@ char * addmodule(Potion *P, char *result, char *prefix, char *name) {
   char *args = strchr(name, '=');
   PN out = potion_bytes(P, 0);
   if (args) *args++ = '\0';
+  /* comma separated on the first line: the line numbers of the script stay its own */
+  if (result) pn_printf(P, out, "%s", result);
   if (prefix) {
-    pn_printf(P, out, "load \"%s/%s\"\n", prefix, name);
+    pn_printf(P, out, "load \"%s/%s\", ", prefix, name);
   } else {
-    pn_printf(P, out, "load \"%s\"\n", name);
+    pn_printf(P, out, "load \"%s\", ", name);
   }
   if (args)
-    pn_printf(P, out, "%s(%s)\n", name, args);
+    pn_printf(P, out, "%s(%s), ", name, args);
   else
-    pn_printf(P, out, "%s()\n", name);
+    pn_printf(P, out, "%s(), ", name);
   return PN_STR_PTR(out);
 }
 
@@ -444,18 +446,26 @@ int main(int argc, char *argv[]) {
     PN args = PN_TUP0();
     PN_PUSH(args, PN_STR(""));
     potion_define_global(P, PN_STR("argv"), args);
-    potion_eval(P, potion_byte_str(P,
-      "load 'readline'\n" \
-      "loop:\n" \
-      "  code = readline('>> ')\n" \
-      "  if (not code): \"\\n\" print, break.\n" \
-      "  if (code != ''):\n" \
-      "    obj = code eval\n" \
-      "    if (obj kind == Error):\n" \
-      "      obj string print." \
-      "    else: ('=> ', obj, \"\\n\") join print.\n" \
-      "  .\n"
-      "."));
+    /* the loop is the interactive front end: evaluate its lines with the plain VM, else `potion -d`
+     * would start the c debugger, which reads the following input lines */
+    P->flags = (Potion_Flags)(P->flags & ~((1 << EXEC_BITS) - 1));
+    puts("potion: q or ^D quits, any other line is evaluated, :subs :classes :methods CLASS :b N :B N :bl");
+    potion_eval(P, potion_byte_str(P, "load 'readline'"));
+    for (;;) {
+      PN line = potion_send(P->lobby, potion_str(P, "readline"), potion_str(P, ">> "));
+      if (!line || !PN_IS_STR(line)) { putchar('\n'); break; }
+      if (!strcmp(PN_STR_PTR(line), "q")) break;
+      if (!PN_STR_LEN(line)) continue;
+      if (PN_STR_PTR(line)[0] == ':') {
+        if (!potion_debug_cmd(P, PN_STR_PTR(line))) puts("unknown command");
+        continue;
+      }
+      PN obj = potion_send(line, potion_str(P, "eval"));
+      PN s = potion_send(obj, PN_string);
+      if (obj && PN_TYPE(obj) == PN_TERROR) printf("%s\n", PN_IS_STR(s) ? PN_STR_PTR(s) : "");
+      else printf("=> %s\n", PN_IS_STR(s) ? PN_STR_PTR(s) : "");
+      fflush(stdout);
+    }
   }
  END:
 #if !defined(POTION_JIT_TARGET) || defined(DEBUG)

@@ -107,6 +107,104 @@ static PN (*pn_readline)(Potion *, PN, PN, PN);
 #include "ast.h"
 #endif
 
+/* ---- commands shared by the c debugger (-d) and the interactive loop ---- */
+#define DBG_MAXBP 64
+#define DBG_MAXNAMES 1024
+static int dbg_bp[DBG_MAXBP], dbg_nbp, dbg_running, dbg_over;
+static long dbg_over_depth; /* :n: stop again at the next line of this frame, not in the calls it makes */
+
+static int dbg_cmp(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
+
+/* print the sorted string names of a tuple that start with PREFIX (nothing is allocated in
+ * between: the pointers into the strings stay valid) */
+static int dbg_print_names(PN names, const char *prefix, const char *indent) {
+  char *list[DBG_MAXNAMES];
+  size_t i, n = 0, plen = strlen(prefix);
+  if (!PN_IS_TUPLE(names)) return 0;
+  for (i = 0; i < PN_TUPLE_LEN(names) && n < DBG_MAXNAMES; i++) {
+    PN s = PN_TUPLE_AT(names, i);
+    if (PN_IS_STR(s) && !strncmp(PN_STR_PTR(s), prefix, plen)) list[n++] = PN_STR_PTR(s);
+  }
+  qsort(list, n, sizeof(char *), dbg_cmp);
+  for (i = 0; i < n; i++) printf("%s%s\n", indent, list[i]);
+  return (int)n;
+}
+
+/* the keys of the method table of vtable VT whose value is a bytecode closure (VMONLY) or any */
+static PN dbg_method_names(Potion *P, PN vt, int vmonly) {
+  PN out = PN_TUP0();
+  unsigned k;
+  for (k = 0; ; k++) {
+    struct PNTable *t = (struct PNTable *)potion_fwd((PN)((struct PNVtable *)potion_fwd(vt))->methods);
+    PN key, val;
+    if (k >= kh_end(t)) break;
+    if (!kh_exist(PN, t, k)) continue;
+    key = kh_key(PN, t, k); val = kh_val(PN, t, k);
+    if (PN_IS_STR(key) && (!vmonly || (PN_IS_CLOSURE(val)
+                                       && PN_CLOSURE(val)->method == (PN_F)potion_vm_proto)))
+      out = PN_PUSH(out, key);
+  }
+  return out;
+}
+
+/** `:subs`, `:classes`, `:methods CLASS`, `:b LINE`/`:break LINE`, `:B LINE`, `:bl`/`:list`
+ * of the debugger and the interactive loop.
+ * \return 1 if LINE was one of these commands (and has been run), else 0. */
+int potion_debug_cmd(Potion *P, const char *line) {
+  int i, n;
+  if (line[0] != ':') return 0;
+  if (!strcmp(line, ":subs")) { /* the closures defined in the lobby */
+    dbg_print_names(dbg_method_names(P, PN_VTABLE(PN_TLOBBY), 1), "", "");
+    return 1;
+  }
+  if (!strcmp(line, ":classes")) {
+    for (i = 0; i < (int)PN_FLEX_SIZE(P->vts); i++) {
+      PN vt = PN_FLEX_AT(P->vts, i);
+      if (vt && ((struct PNVtable *)vt)->type > PN_TUSER && PN_IS_STR(((struct PNVtable *)vt)->name)
+          && PN_STR_PTR(((struct PNVtable *)vt)->name)[0] != '<') /* not a <metaclass: X> */
+        printf("%s\n", PN_STR_PTR(((struct PNVtable *)vt)->name));
+    }
+    return 1;
+  }
+  if (!strncmp(line, ":methods", 8) && (line[8] == ' ' || !line[8])) {
+    const char *cls = line + 8;
+    while (*cls == ' ') cls++;
+    if (!*cls) { puts("usage: :methods CLASS"); return 1; }
+    PN vt = potion_class_find(P, potion_str(P, cls));
+    n = 0;
+    if (vt && PN_IS_PTR(vt) && PN_TYPE(vt) == PN_TVTABLE)
+      n += dbg_print_names(dbg_method_names(P, vt, 0), "", "");
+    if (!n) printf("no methods found for class %s\n", cls);
+    return 1;
+  }
+  if (!strncmp(line, ":b ", 3) || !strncmp(line, ":break ", 7) || !strncmp(line, ":B ", 3)) {
+    int ln = atoi(line + (line[2] == 'r' ? 7 : 3));
+    if (ln <= 0) { puts("usage: :b LINE (or :break LINE), :B LINE"); return 1; }
+    for (i = 0; i < dbg_nbp && dbg_bp[i] != ln; i++);
+    if (line[1] == 'b') {
+      if (i < dbg_nbp) printf("breakpoint at line %d exists\n", ln);
+      else if (dbg_nbp >= DBG_MAXBP) puts("too many breakpoints");
+      else { dbg_bp[dbg_nbp++] = ln; printf("breakpoint at line %d\n", ln); }
+    } else if (i < dbg_nbp) {
+      dbg_bp[i] = dbg_bp[--dbg_nbp];
+      printf("breakpoint at line %d removed\n", ln);
+    } else printf("no breakpoint at line %d\n", ln);
+    return 1;
+  }
+  if (!strcmp(line, ":bl") || !strcmp(line, ":list")) {
+    if (!dbg_nbp) puts("no breakpoints");
+    for (i = 0; i < dbg_nbp; i++) printf("breakpoint at line %d\n", dbg_bp[i]);
+    return 1;
+  }
+  return 0;
+}
+
+static int dbg_at_breakpoint(int line) {
+  int i;
+  for (i = 0; i < dbg_nbp; i++) if (dbg_bp[i] == line) return 1;
+  return 0;
+}
+
 #if DEBUG
 extern const struct {
   const char *name;
@@ -568,8 +666,47 @@ PN potion_sig_check(Potion *P, struct PNClosure *cl, int arity, int numargs) {
   return PN_NIL;
 }
 
+/* /r /l /u /v /p: the registers, locals, upvals, values and paths of the frame that is stopped */
+static void dbg_show(Potion *P, const char *label, PN name, long i, PN v) {
+  PN s = v ? potion_send(v, PN_string) : PN_NIL;
+  printf("%s%ld", label, i);
+  if (PN_IS_STR(name)) printf(" %s", PN_STR_PTR(name));
+  printf(" = %s\n", !v ? "nil" : PN_IS_STR(s) ? PN_STR_PTR(s) : "?");
+}
+/* the frame is upvals | locals | self | registers */
+static void dbg_frame_cmd(Potion *P, struct PNProto *f, PN *reg, char cmd) {
+  PN *locals = reg - 1 - f->localsize, *upvals = locals - f->upvalsize;
+  long i, n;
+  switch (cmd) {
+  case 'r':
+    n = PN_INT(f->stack);
+    for (i = 0; i < n; i++) dbg_show(P, "r", PN_NIL, i, reg[i]);
+    break;
+  case 'l':
+    for (i = 0; i < (long)f->localsize; i++)
+      dbg_show(P, "l", PN_TUPLE_AT(f->locals, i), i, PN_IS_REF(locals[i]) ? PN_DEREF(locals[i]) : locals[i]);
+    if (!f->localsize) puts("no locals");
+    break;
+  case 'u':
+    for (i = 0; i < (long)f->upvalsize; i++)
+      dbg_show(P, "u", PN_TUPLE_AT(f->upvals, i), i, PN_IS_REF(upvals[i]) ? PN_DEREF(upvals[i]) : upvals[i]);
+    if (!f->upvalsize) puts("no upvals");
+    break;
+  case 'v':
+    n = (long)PN_TUPLE_LEN(f->values);
+    for (i = 0; i < n; i++) dbg_show(P, "v", PN_NIL, i, PN_TUPLE_AT(f->values, i));
+    if (!n) puts("no values");
+    break;
+  case 'p':
+    n = (long)PN_TUPLE_LEN(f->paths);
+    for (i = 0; i < n; i++) dbg_show(P, "p", PN_NIL, i, PN_TUPLE_AT(f->values, PN_INT(PN_TUPLE_AT(f->paths, i))));
+    if (!n) puts("no paths");
+    break;
+  }
+}
+
 PN potion_debug(Potion *P, struct PNProto *f, PN self, PN_OP op, PN* reg, PN* stack) {
-  if (P->flags & EXEC_DEBUG) {
+  if (PN_DEBUGGING(P)) {
     PN ast;
     //PN *upvals;
     //PN *locals;
@@ -614,8 +751,16 @@ PN potion_debug(Potion *P, struct PNProto *f, PN self, PN_OP op, PN* reg, PN* st
 #else // DEBUG_IN_C This is a hack and will go away
     int loop = 1;
     //locals = locals;
-    // TODO: check for breakpoints
     vPN(Source) t = (struct PNSource*)ast;
+    if (dbg_over) { /* :n: skip the lines of the called functions */
+      if ((long)(reg - stack) > dbg_over_depth && !(t && dbg_at_breakpoint(t->loc.lineno))) return PN_NUM(0);
+      dbg_over = 0;
+    }
+    if (dbg_running) { /* :c, run until a breakpoint */
+      if (!t || !dbg_at_breakpoint(t->loc.lineno)) return PN_NUM(0);
+      dbg_running = 0;
+      printf("breakpoint at line %d\n", t->loc.lineno);
+    }
     if (t) {
       if (t->line) {
 	PN fn = PN_TUPLE_AT(pn_filenames, t->loc.fileno);
@@ -627,28 +772,33 @@ PN potion_debug(Potion *P, struct PNProto *f, PN self, PN_OP op, PN* reg, PN* st
 	if (str && potion_cp_strlen_utf8(PN_STR_PTR(str)) > 1
 	    && PN_STR_PTR(str)[0] == ':')
 	{
-	  if (str == PN_STR(":c"))         { break; }
+	  if (str == PN_STR(":c") || str == PN_STR(":cont")) { dbg_running = 1; break; }
+	  else if (str == PN_STR(":n") || str == PN_STR(":next")) { dbg_over = 1; dbg_over_depth = (long)(reg - stack); break; }
+	  else if (str == PN_STR(":s") || str == PN_STR(":step")) { break; }
 	  else if (str == PN_STR(":q"))    { P->flags -= EXEC_DEBUG; break; }
 	  else if (str == PN_STR(":exit")) { exit(0); }
 	  else if (str == PN_STR(":h"))    {
-	    printf("c readline debugger (no breakpoints and lexical env yet)\n"
+	    printf("c readline debugger (no lexical env yet)\n"
 		   ":q      quit debugger and continue\n"
 		   ":exit   quit debugger and exit\n"
-		   ":c      continue\n"
-		   ":b line set breakpoint (nyi)\n"
-		   ":B line unset breakpoint (nyi)\n"
-		   ":n      step to next line (nyi)\n"
-		   ":s      step into function (nyi)\n"
-		   "/r      registers\n"
-		   "/l      locals\n" /* paths in debug */
-		   "/u      upvals\n"
-		   "/v      values\n"
+		   ":c :cont  continue to the next breakpoint\n"
+		   ":n :next  next line of this function (steps over calls)\n"
+		   ":s :step  step to the next line, also into calls (also <enter>)\n"
+		   ":b N    set a breakpoint at line N,  :B N delete it,  :bl list them\n"
+		   ":subs   list the subs,  :classes list the classes,  :methods CLASS list its methods\n"
+		   "/r      registers of this frame\n"
+		   "/l      locals (name = value)\n"
+		   "/u      upvals (captured variables)\n"
+		   "/v      values (constants of this function)\n"
 		   "/p      paths\n"
-		   "expr    eval expr");
+		   "expr    eval expr\n");
 	  }
-	  else {
-	    printf("sorry, no debugger commands yet\n");
+	  else if (!potion_debug_cmd(P, PN_STR_PTR(str))) {
+	    printf("unknown command, :h for help\n");
 	  }
+	}
+	else if (str && PN_STR_LEN(str) == 2 && PN_STR_PTR(str)[0] == '/' && strchr("rluvp", PN_STR_PTR(str)[1])) {
+	  dbg_frame_cmd(P, f, reg, PN_STR_PTR(str)[1]);
 	}
 	else if (str && str != PN_STR("")) {
 	  PN flags = (PN)P->flags; P->flags = (Potion_Flags)EXEC_VM;
@@ -721,7 +871,7 @@ PN potion_vm(Potion *P, PN proto, PN self, PN vargs, PN_SIZE upc, PN *upargs) {
   PN *current = stack;
 
 #ifdef DEBUG_IN_C
-  if (P->flags & EXEC_DEBUG) {
+  if (PN_DEBUGGING(P)) {
     pn_readline = (PN (*)(Potion *, PN, PN, PN))dlsym(RTLD_DEFAULT, "pn_readline");
     if (!pn_readline) {
 #ifndef SANDBOX

@@ -652,6 +652,9 @@ typedef enum {
 // we combine the exclusive enum 0-4 for exec, then the exclusive syntax modes 16-18,
 // and finally the inclusive debugging modes
 #define EXEC_BITS 4 ///< 0-4
+/// the exclusive exec mode of the flags: EXEC_CHECK (3) has the bit of EXEC_DEBUG (2)
+#define PN_EXEC_MODE(P)  ((P)->flags & ((1 << EXEC_BITS) - 1))
+#define PN_DEBUGGING(P)  (PN_EXEC_MODE(P) == EXEC_DEBUG)
 
 typedef enum {
   MODE_STD    = 1<<EXEC_BITS,   ///< 0x10 16 plain potion syntax
@@ -1098,6 +1101,7 @@ PN potion_run(Potion *, PN, int);
 PN_F potion_jit_proto(Potion *, PN);
 
 PN potion_class_find(Potion *, PN);
+int potion_debug_cmd(Potion *, const char *); ///< the :subs :classes :methods :b :B :bl commands of the debugger and the loop
 PNType potion_class_type(Potion *, PN);
 
 #endif

@@ -98,7 +98,8 @@ Its exciting points are:
  * Libraries: aio (libuv), pcre (PCRE2 regular
    expressions, see doc/pcre.md), database
    (sqlite3), readline, buffile, and a
-   debugger: `potion -d script.pn`.
+   debugger with breakpoints and stepping:
+   `potion -d script.pn`, see doc/debugger.md.
 
  * Numbers: integer + - * / overflowing the
    tagged integer range, and integer literals

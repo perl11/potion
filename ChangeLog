@@ -13,6 +13,10 @@ v0.4
           argument count, as the VM; signatures with a type and a default
           (c=N:=3) and defaults after | keep them
         * Function() is an empty function, Compiled() an error (#87)
+        * Debugger and interactive loop: :subs :classes :methods, breakpoints
+          :b :B :bl, :c :n :s stepping, /r /l /u /v /p frame inspection (from
+          p2). See doc/debugger.md. Source line numbers are the lines where the
+          AST nodes begin; -d and -M no longer shift them.
         * Nested ifs no longer clobber the condition of the enclosing if
         * Added Source match, find, pattern (the AST tree matcher), Table delete
           and exists, Tuple table, String size, exit(code) (from p2)

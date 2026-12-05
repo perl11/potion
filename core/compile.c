@@ -246,14 +246,17 @@ PN potion_proto_string(Potion *P, PN cl, PN self) {
 #define SRC_TUPLE_AT(src,i)  PN_SRC(PN_TUPLE_AT(PN_S(src,0), i))
 #define PN_ASM_DEBUG(REG, T) REG = potion_source_debug(P, f, T, REG)
 
-/// insert DEBUG ops for every new line
+/// insert DEBUG ops for every new line of this function. The last line is the one of its
+/// last DEBUG op: a nested function is compiled in between. A function definition is no
+/// line to stop at, its body has them.
 u8 potion_source_debug(Potion *P, struct PNProto * volatile f, struct PNSource * volatile t, u8 reg) {
-  static PNType lineno = 0;
-  if ((P->flags & EXEC_DEBUG) && t && t->loc.lineno != lineno && t->loc.lineno > 0) {
+  if (PN_DEBUGGING(P) && t && t->loc.lineno > 0 && t->part != AST_PROTO) {
+    PN_SIZE n = PN_IS_TUPLE(f->debugs) ? PN_TUPLE_LEN(f->debugs) : 0;
+    if (n && ((struct PNSource *)PN_TUPLE_AT(f->debugs, n - 1))->loc.lineno == t->loc.lineno)
+      return reg;
     PN_SIZE num = PN_PUTF(f, debugs, (PN)t);
     PN_ASM2(OP_DEBUG, reg, num);
-    lineno = t->loc.lineno;
-    DBG_c("debug %s :%d\n", PN_STR_PTR(potion_send(t, PN_name)), lineno);
+    DBG_c("debug %s :%d\n", PN_STR_PTR(potion_send(t, PN_name)), t->loc.lineno);
   }
   return reg;
 }
