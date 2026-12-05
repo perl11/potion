@@ -636,7 +636,7 @@ void potion_arm_bitr(Potion *P, struct PNProto * volatile f, PNAsm * volatile *a
   a64_math(P, f, asmp, pos, start, ARM_BITR, potion_arm_bitr_slow);
 }
 
-/* the VM's integer pow */
+/* ** of any objects, potion_pow */
 void potion_arm_pow(Potion *P, struct PNProto * volatile f, PNAsm * volatile *asmp, PN_SIZE pos, long start) {
   PN_OP op = PN_OP_AT(f->asmb, pos);
   a64_arg_P(P, asmp, start);

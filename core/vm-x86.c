@@ -782,13 +782,7 @@ void potion_x86_rem(Potion *P, struct PNProto * volatile f, PNAsm * volatile *as
 }
 
 void potion_x86_pow(Potion *P, struct PNProto * volatile f, PNAsm * volatile *asmp, PN_SIZE pos, long start) {
-  PN_OP op = PN_OP_AT(f->asmb, pos);
-  X86_ARGO(start - 3, 0);
-  X86_ARGO(op.a, 2);
-  X86_ARGO(op.b, 3);
-  X86_PRE(); ASM(0xB8); ASMN(potion_num_pow);// mov &potion_num_pow %rax
-  ASM(0xFF); ASM(0xD0); 		 // callq %rax
-  X86_MOV_RBP(0x89, op.a); 		 // mov %rax local
+  X86_DIVREM(potion_pow);
 }
 
 void potion_x86_neq(Potion *P, struct PNProto * volatile f, PNAsm * volatile *asmp, PN_SIZE pos, long start) {

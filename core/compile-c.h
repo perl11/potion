@@ -55,9 +55,7 @@ PN_C_NUMCMP(gt, >)
 PN_C_NUMCMP(gte, >=)
 #undef PN_C_NUMCMP
 
-static inline PN pn_c_pow(Potion *P, PN x, PN y) {
-  return PN_NUM((int)pow((double)PN_INT(x), (double)PN_INT(y)));
-}
+static inline PN pn_c_pow(Potion *P, PN x, PN y) { return potion_pow(P, x, y); }
 static inline PN pn_c_bitn(Potion *P, PN x) {
   return PN_IS_INT(x) ? PN_NUM(~PN_INT(x)) : potion_obj_bitn(P, x);
 }

@@ -1016,6 +1016,7 @@ PN potion_obj_div(Potion *, PN, PN);
 PN potion_obj_rem(Potion *, PN, PN);
 PN potion_div(Potion *, PN, PN);
 PN potion_rem(Potion *, PN, PN);
+PN potion_pow(Potion *, PN, PN);
 PN potion_obj_bitn(Potion *, PN);
 PN potion_obj_bitl(Potion *, PN, PN);
 PN potion_obj_bitr(Potion *, PN, PN);

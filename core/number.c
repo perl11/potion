@@ -58,9 +58,18 @@ PN potion_num_literal(Potion *P, char *str, int len, int base) {
 PN potion_num_pow(Potion *P, PN cl, PN self, PN sup) {
   double x = PN_DBL(self), y = PN_DBL(sup);
   double z = pow(x, y);
-  if (PN_IS_INT(self) && PN_IS_INT(sup) && fabs(z) < INT_MAX)
-    return PN_NUM((int)z);
+  /* an integer if exact: integral (not 2 ** -1), within the tagged range and the
+     precision of a double (2 ** 60 is exact, 3 ** 39 is not) */
+  if (PN_IS_INT(self) && PN_IS_INT(sup) && fabs(z) < 9007199254740992.0
+      && fabs(z) <= (double)PN_INT(INTPTR_MAX) && z == (double)(intptr_t)z)
+    return PN_NUM((intptr_t)z);
   return potion_double(P, z);
+}
+/// a ** b of any objects (the VM, the jits, compiled C): numbers inline, else the
+/// "**" method of a, as + - * / send theirs
+PN potion_pow(Potion *P, PN a, PN b) {
+  if (PN_IS_NUM(a) && PN_IS_NUM(b)) return potion_num_pow(P, PN_NIL, a, b);
+  return potion_send(a, potion_str(P, "**"), b);
 }
 /**\memberof PNNumber
   "sqrt" as double

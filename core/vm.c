@@ -1022,8 +1022,7 @@ reentry:
       CASE(MULT,PN_VM_MATH3(mult, *, mul))
       CASE(DIV, reg[op.a] = potion_div(P, reg[op.a], reg[op.b]))
       CASE(REM, reg[op.a] = potion_rem(P, reg[op.a], reg[op.b]))
-      CASE(POW, reg[op.a] = PN_NUM((int)pow((double)PN_INT(reg[op.a]),
-					    (double)PN_INT(reg[op.b]))))
+      CASE(POW, reg[op.a] = potion_pow(P, reg[op.a], reg[op.b]))
 #ifdef P2
       CASE(NOT, reg[op.a] = PN_ZERO == reg[op.a] ? PN_TRUE : PN_BOOL(!PN_TEST(reg[op.a])))
 #else
