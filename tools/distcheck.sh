@@ -30,7 +30,14 @@ case "$out" in *"$libdir/potion"*) ;; *) err "the loader does not search $libdir
 for m in readline buffile pcre aio database; do
   if [ -f "$libdir/potion/$m$loadext" ]; then
     out=$("$potion" -e "load \"$m\", \"$m ok\" print" 2>&1) || true
-    [ "$out" = "$m ok" ] || err "load \"$m\": $out"
+    if [ "$out" != "$m ok" ]; then
+      err "load \"$m\": $out"
+      # which library is missing: the imports of the module, and what the prefix has
+      if command -v objdump >/dev/null 2>&1; then
+        objdump -p "$libdir/potion/$m$loadext" 2>/dev/null | grep -i 'DLL Name\|NEEDED' >&2 || true
+      fi
+      ls "$bindir" "$libdir" >&2 || true
+    fi
   fi
 done
 out=$("$potion" -e "$(printf 'x = (1, 2, 3) map (i): i * 2.\nx string print')" 2>&1) || true
