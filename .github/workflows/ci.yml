@@ -13,7 +13,7 @@ jobs:
     - run: make distcheck
   msys:
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     env:
       MSYS2_DIR: msys64
       MSYS2_ARCH: x86_64
@@ -33,6 +33,8 @@ jobs:
           autoconf
           automake
           libtool
+          zip
+          unzip
           mingw-w64-x86_64-toolchain
     - name: checkout
       uses: actions/checkout@v4
@@ -41,9 +43,11 @@ jobs:
         fetch-depth: 0
     - shell: msys2 {0}
       run: make check
+    - shell: msys2 {0}
+      run: make distcheck
   macos:
     runs-on: macos-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
     - uses: actions/checkout@v4
       with:
@@ -51,6 +55,7 @@ jobs:
         fetch-depth: 0
     - run: brew install automake autoconf libtool
     - run: make check
+    - run: make distcheck
   ppc:
     runs-on: ubuntu-latest
     timeout-minutes: 40

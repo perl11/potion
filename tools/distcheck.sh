@@ -9,6 +9,8 @@ fail=0
 err() { echo "distcheck: $*" >&2; fail=1; }
 
 bindir=$prefix/bin; libdir=$prefix/lib
+# the windows zip has potion.exe and the dlls at the top
+[ -f "$prefix/potion$exe" ] && bindir=$prefix
 case "$dll" in .dll) libdll=$bindir/libpotion.dll ;; *) libdll=$libdir/libpotion$dll ;; esac
 for f in "$bindir/potion$exe" "$libdll" "$prefix/include/potion/potion.h" \
          "$prefix/include/potion/config.h" "$libdir/potion/readline$loadext"; do
@@ -61,7 +63,8 @@ case "$dll" in
   *)    link="-L$libdir -lpotion -Wl,-rpath,$libdir" ;;
 esac
 if $cc -I"$prefix/include/potion" embed.c -o embed$exe $link -lm 2>cc.log; then
-  out=$(PATH="$bindir:$PATH" ./embed$exe 2>&1) || true
+  # windows finds the dlls along PATH, macOS libpotion by its install name (@executable_path)
+  out=$(PATH="$bindir:$PATH" DYLD_LIBRARY_PATH="$libdir" ./embed$exe 2>&1) || true
   [ "$out" = "42" ] || err "embedding libpotion: $out"
 else
   err "embedding libpotion does not compile: $(cat cc.log)"
