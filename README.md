@@ -16,7 +16,7 @@
       \../::/
        \/::/
 
-[![Build Status](https://api.travis-ci.org/perl11/potion.svg)](https://travis-ci.org/perl11/potion) [![Coverity Status](https://scan.coverity.com/projects/6934/badge.svg)](https://scan.coverity.com/projects/perl11-potion) [perl11.org/potion/](http://perl11.org/potion/)
+[![CI](https://github.com/perl11/potion/actions/workflows/ci.yml/badge.svg)](https://github.com/perl11/potion/actions/workflows/ci.yml) [![Coverity Status](https://scan.coverity.com/projects/6934/badge.svg)](https://scan.coverity.com/projects/perl11-potion) [perl11.org/potion/](http://perl11.org/potion/)
 
 ## ~ potion ~
 
@@ -25,13 +25,17 @@ language.
 
 Its exciting points are:
 
- * Just-in-time compilation to x86 and x86-64
-   machine code function pointers. This means
-   she's a speedy one. Who integrates very
-   well with C extensions.
+ * Just-in-time compilation to x86, x86-64
+   (System V and Win64) and AArch64 (Linux
+   and macOS arm64) machine code function
+   pointers. This means she's a speedy one.
+   Who integrates very well with C extensions.
+   See doc/ARM64-JIT.md.
 
    The JIT is turned on by default and is
    considered the primary mode of operation.
+   Other architectures (32-bit arm, ppc) run
+   the bytecode VM.
 
  * Intermediate bytecode format and VM. Load
    and dump code. Decent speed and cross-
@@ -53,8 +57,8 @@ Its exciting points are:
    I hope this will facilitate coroutines,
    parallel interpreters and sandboxing.
 
- * Small. Under 10kloc. Right now we're like
-   6,000 or something. Install sloccount
+ * Small. About 15kloc of C in core/, without
+   the generated parser. Install sloccount
    and run: make sloc.
 
  * Reified AST and bytecode structures. This
@@ -74,20 +78,43 @@ Its exciting points are:
  * The JIT is also used to speed up some other
    bottlenecks. For example, instance variable
    and method lookup tables are compiled into
-   machine code.
+   machine code, and a method cache maps the
+   methods of a type to their table buckets.
+
+ * A C backend. `potion --compile=c script.pn`
+   writes the script as C, one function per
+   closure, to build as a program or as a
+   loadable module (-DPOTION_MODULE).
+   `--compile=exe` builds an executable with
+   the embedded bytecode.
+
+ * Syntax objects: the parser is an object.
+   `Syntax compile(name, greg-source)` builds a
+   new parser at run time, `parse` and
+   `parsefile` use it. See doc/syntax.md.
+   And the AST is matchable: Source match,
+   find and pattern.
+
+ * Libraries: aio (libuv), pcre (PCRE2 regular
+   expressions, see doc/pcre.md), database
+   (sqlite3), readline, buffile, and a
+   debugger: `potion -d script.pn`.
+
+ * Numbers: integer + - * / overflowing the
+   tagged integer range, and integer literals
+   beyond it, give doubles. 1 == 1.0.
+
+ * Functions with typed, optional and default
+   arguments: `(a, b=N|c:=3)`, also with the JIT.
 
 However, some warnings:
 
  * Strings are immutable (like Lua) and byte
    arrays are used for I/O buffers.
 
- * Limited platform support for coroutines.
-   This affects exceptions. I'm and feeling
-   rather uninspired on the matter. Let's hear
-   from you.
-
- * The parser is not GC safe. This affects eval.
-   Do not waste too much memory inside eval.
+ * Continuations (callcc, yield and so the
+   exceptions) exist for x86, x86-64 and
+   AArch64 only.
 
  * No OS threads yet.
 
@@ -111,8 +138,14 @@ Or,
 ## ~ building and installing ~
 
     $ make
+    $ make test
 
-Look inside the file called INSTALL for options.
+Linux, macOS, the BSDs and Windows (msys2 mingw64,
+or a mingw cross compiler). The CI builds and tests
+Linux x86-64, Linux aarch64, macOS arm64, Windows
+x86-64 and ppc (cross, in qemu).
+
+Look inside the file called INSTALL.md for options.
 
 
 ## ~ how it transpired ~
