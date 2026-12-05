@@ -59,7 +59,7 @@ OBJ_GC_BENCH = test/api/gc-bench.o
 PNLIB = lib/libpotion${DLL}
 EXTLIBS = -Llib -luv -lpthread
 ifeq (${WIN32},1)
-LIBUV = lib/libuv-1.dll lib/libuv.dll.a
+LIBUV = lib/libuv-2.dll lib/libuv.dll.a
 EXTLIBS += -lws2_32
 else
 LIBUV = lib/libuv${DLL}

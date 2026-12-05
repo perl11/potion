@@ -33,7 +33,7 @@
 /lib/*.o
 /lib/*.opic
 /lib/*.so
-/lib/*.so.1*
+/lib/*.so.[0-9]*
 /lib/*.dylib
 /lib/*.dll
 /lib/*.bundle
