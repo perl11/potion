@@ -797,6 +797,21 @@ void potion_object_init(Potion *P) {
 /**\class Lobby
  root namespace, the global environment and parent class of all builtins.
  */
+/* Function(): an empty function, which returns nil. The default constructor
+   left its method NULL: a call segfaulted, with the JIT at once (#87). */
+static PN potion_closure_empty(Potion *P, PN cl, PN self) {
+  return PN_NIL;
+}
+static PN potion_closure_ctor(Potion *P, PN cl, PN self) {
+  PN_CLOSURE(self)->method = (PN_F)potion_closure_empty;
+  return self;
+}
+/* Compiled(): a function body comes only from the compiler. An empty one
+   crashed its string method and every call (#87). */
+static PN potion_proto_ctor(Potion *P, PN cl, PN self) {
+  return potion_error(P, potion_str(P, "Compiled objects are created by the compiler, not by Compiled()"), 0, 0, 0);
+}
+
 void potion_lobby_init(Potion *P) {
   potion_init_class_reference(P, potion_str(P, "Lobby"),        P->lobby);
   potion_init_class_reference(P, potion_str(P, "Mixin"),        PN_VTABLE(PN_TVTABLE));
@@ -818,6 +833,8 @@ void potion_lobby_init(Potion *P) {
   potion_init_class_reference(P, potion_str(P, "Error"),        PN_VTABLE(PN_TERROR));
   potion_init_class_reference(P, potion_str(P, "Continuation"), PN_VTABLE(PN_TCONT));
   potion_init_class_reference(P, potion_str(P, "Integer"),      PN_VTABLE(PN_TINTEGER));
+  potion_type_constructor_is(PN_VTABLE(PN_TCLOSURE), PN_FUNC(potion_closure_ctor, 0));
+  potion_type_constructor_is(PN_VTABLE(PN_TPROTO), PN_FUNC(potion_proto_ctor, 0));
   potion_init_class_reference(P, potion_str(P, "Double"),       PN_VTABLE(PN_TDOUBLE));
 
   P->call = P->callset = PN_FUNC(potion_no_call, 0);
