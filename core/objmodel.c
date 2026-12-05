@@ -386,6 +386,8 @@ PN potion_def_method(Potion *P, PN closure, PN self, PN key, PN method) {
   PN cl;
   vPN(Vtable) vt = (struct PNVtable *)self;
   if (PN_TVTABLE != PN_TYPE(self)) return potion_type_error_want(P, "self.def_method", self, "VTable (a class)");
+  /* kh_put may rehash before it finds the key: also a redefinition moves the buckets */
+  khint_t nbuckets = ((struct PNTable *)potion_fwd((PN)vt->methods))->n_buckets;
   unsigned k = kh_put(PN, vt->methods, key, &ret);
   PN_QUICK_FWD(struct PNTable *, vt->methods);
   if (ret) kh_val(PN, vt->methods, k) = PN_NIL; /* the new slot holds recycled bytes: the allocations below may collect and scan it */
@@ -415,7 +417,8 @@ PN potion_def_method(Potion *P, PN closure, PN self, PN key, PN method) {
   PN_TOUCH(self);
 
 #ifdef POTION_JIT_TARGET
-  if (ret) potion_vtable_mcache(P, self);
+  if (ret || ((struct PNTable *)potion_fwd((PN)vt->methods))->n_buckets != nbuckets)
+    potion_vtable_mcache(P, self);
 #endif
   return method;
 }
@@ -425,8 +428,8 @@ PN potion_def_method(Potion *P, PN closure, PN self, PN key, PN method) {
 #define PN_MCACHE_ENTRY_MAX 24
 /// (Re)generate the JIT'ed method cache of a vtable.
 /// The cache maps uniq => khash bucket index, so it holds no GC pointers.
-/// Only a new key can shift bucket indices (kh_put may rehash); redefining
-/// a method keeps its bucket and the cache stays valid.
+/// It is rebuilt when a method is added or kh_put rehashed the table (which it
+/// may do also before it finds an existing key).
 /// The code is assembled into a malloc'ed buffer, never in GC memory: this
 /// runs for every new method, and the GC pressure would move objects which
 /// C extensions (aio) hold by raw pointer, and is unsafe during potion_init.
