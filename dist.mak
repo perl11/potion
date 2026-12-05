@@ -102,8 +102,8 @@ pkg/${PKGBIN}.zip: core/config.h core/version.h core/syntax.c bin/potion${EXE} \
 	-cp doc/*.html doc/*.png       dist/doc/
 	if [ -f doc/html/potion.chm ]; then \
                cp doc/html/potion.chm  dist/doc/potion.chm; \
-	  else cp -r doc/html          dist/doc/; \
-          fi
+	  elif [ -d doc/html ]; then cp -r doc/html dist/doc/; \
+          fi # the doxygen docs are optional
 	-cp -r doc/ref                 dist/doc/
 	-cp doc/core-files.md         dist/doc/
 	-cp README.md COPYING LICENSE ChangeLog dist/doc/
