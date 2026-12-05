@@ -935,6 +935,51 @@ void potion_source_asmb(Potion *P, struct PNProto * volatile f, struct PNLoop *l
     }						\
   } else { name = PN_NIL; }
 
+/* The right side of name=...: a type (=N), a default (:=3), a type and a
+   default (=N:=3: the default gives the type, a signature has one item after
+   the name), or the optional arguments after a '|': =N|y, =N|y=..., := 1|y.
+   x=N|y=o parses as (assign x (assign (pipe N y) o)). */
+static PN potion_sig_rhs(Potion *P, vPN(Proto) f, PN sig, PN t, vPN(Source) rhs) {
+  PN name = 0;
+  if (rhs->part == AST_EXPR && PN_TUPLE_LEN(rhs->a[0]) == 1
+      && SRC_TUPLE_AT(rhs, 0)->part == AST_MSG) {     // =N type
+    PN v = PN_NUM(PN_STR_PTR(PN_S(SRC_TUPLE_AT(rhs, 0), 0))[0]); // TODO: one-char => VTABLE
+    DBG_c("%s)\n", AS_STR(v));
+    return PN_PUSH(sig, v);
+  }
+  if (rhs->part == AST_VALUE) {                       // :=default
+    PN v = PN_S(rhs, 0);
+    DBG_c(": %s)\n", AS_STR(v));
+    return PN_PUSH(PN_PUSH(sig, PN_NUM(':')), v);
+  }
+  if (rhs->part == AST_PIPE) {                        // =N|y
+    sig = potion_sig_rhs(P, f, sig, t, rhs->a[0]);
+    sig = PN_PUSH(sig, PN_NUM('|'));
+    SIG_EXPR_MSG(name, rhs->a[1]);
+    return sig;
+  }
+  if (rhs->part == AST_ASSIGN) {
+    vPN(Source) lhs = rhs->a[0];
+    if (lhs->part == AST_PIPE) {                      // =N|y=o
+      sig = potion_sig_rhs(P, f, sig, t, lhs->a[0]);
+      sig = PN_PUSH(sig, PN_NUM('|'));
+      SIG_EXPR_MSG(name, lhs->a[1]);
+      if (name == PN_NIL)
+        potion_syntax_error(P, (struct PNSource *)t, "in signature: optional argument without a name");
+      return potion_sig_rhs(P, f, sig, t, rhs->a[1]);
+    }
+    if (lhs->part == AST_EXPR && PN_TUPLE_LEN(lhs->a[0]) == 1
+        && SRC_TUPLE_AT(lhs, 0)->part == AST_MSG
+        && PN_STR_LEN(PN_S(SRC_TUPLE_AT(lhs, 0), 0)) == 1) { // =N:=default
+      vPN(Source) def = rhs->a[1];
+      if (def->part == AST_ASSIGN || def->part == AST_PIPE || def->part == AST_VALUE)
+        return potion_sig_rhs(P, f, sig, t, def);
+    }
+  }
+  potion_syntax_error(P, (struct PNSource *)t, "in signature: unexpected AST %s", AS_STR(rhs));
+  return sig;
+}
+
 /** Converts a pre-compiled potion expr to a signature tuple.
    Extract locals, apply type defaults and do type and param checks.
    Sigs are also ambigious, the parser usually compiles it down to
@@ -1001,42 +1046,12 @@ PN potion_sig_compile(Potion *P, vPN(Proto) f, PN src) {
 	  //x|y=o => (assign (pipe (expm x) (expm y)) (expm o))
 	  SIG_EXPR_MSG(name, lhs->a[0]);
 	  sig = PN_PUSH(sig, PN_NUM('|'));
-	  rhs = lhs->a[1];
-	  DBG_c("; (%s | ", AS_STR(name));
+	  SIG_EXPR_MSG(name, lhs->a[1]);
+	  DBG_c("; (| %s ", AS_STR(name));
 	} else {
 	  potion_syntax_error(P, t, "in signature: unexpected AST %s", AS_STR(lhs));
 	}
-	if (rhs->part == AST_EXPR && PN_TUPLE_LEN(rhs->a[0]) == 1) {
-	  rhs = SRC_TUPLE_AT(rhs, 0);
-	  if (rhs->part == AST_MSG) {
-	    PN v = PN_NUM(PN_STR_PTR(PN_S(rhs,0))[0]); // = type. TODO: one-char => VTABLE
-	    DBG_c("%s)\n", AS_STR(v));
-	    sig = PN_PUSH(sig, v);
-	  }
-        } else if (rhs->part == AST_ASSIGN && rhs->a[0]->part == AST_PIPE) {
-          //x=N|y=o => (assign (pipe (expm x) (expm y)) (expm o))
-          lhs = PN_S_(PN_S_(rhs, 0), 0);
-	  if (lhs->part == AST_EXPR && SRC_TUPLE_AT(lhs,0)->part == AST_MSG) {
-	    PN v = PN_NUM(PN_STR_PTR((PN)SRC_TUPLE_AT(lhs,0)->a[0])[0]); // = type. TODO: one-char => VTABLE
-	    DBG_c("%s)\n", AS_STR(v));
-	    sig = PN_PUSH(sig, v);
-	  }
-	  sig = PN_PUSH(sig, PN_NUM('|'));
-	  SIG_EXPR_MSG(name, rhs->a[0]->a[1]);
-          rhs = rhs->a[1];
-	  if (rhs->part == AST_EXPR && SRC_TUPLE_AT(rhs,0)->part == AST_MSG) {
-            PN v = PN_S(SRC_TUPLE_AT(rhs,0),0);
-	    v = PN_NUM(PN_STR_PTR(v)[0]); // = type. TODO: one-char => VTABLE
-	    DBG_c("%s)\n", AS_STR(v));
-	    sig = PN_PUSH(sig, v);
-          }
-	} else if (rhs->part == AST_VALUE) {    // :=default
-	  PN v = PN_S(rhs,0);
-	  DBG_c(": %s)\n", AS_STR(v));
-	  sig = PN_PUSH(PN_PUSH(sig, PN_NUM(':')), v);
-	} else {
-	  potion_syntax_error(P, t, "in signature: unexpected AST %s", AS_STR(expr));
-	}
+	sig = potion_sig_rhs(P, f, sig, (PN)t, rhs);
       }
     }}}
     });
