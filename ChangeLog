@@ -1,4 +1,4 @@
-v0.4
+v0.4	Sat Dec 5 23:49:44 CET 2026 rurban v0.4-g6a422db-1460
         * aarch64: callcc continuations (also with gcc -mbranch-protection),
           test/flow/callcc.pn and except.pn pass in -B and -X (from p2)
         * x86 JIT: an assignment to a local captured by a closure keeps the
