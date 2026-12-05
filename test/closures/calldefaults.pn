@@ -1,0 +1,8 @@
+# the defaults of the called function, not of the first function of the caller;
+# a type with a default (c=N:=3), a string default; Function() is an empty function
+first = (x): x.
+second = (a, b:=5): (a, b).
+typed = (a, b=N|c=N:=3): (a, b, c).
+str = (x|s:="ab", t=S): (x, s, t length).
+(first(1), second(1), typed(1, 2), typed(1, 2, 4), typed, str(1), Function()(), Compiled() kind)
+#=> (1, (1, 5), (1, 2, 3), (1, 2, 4), function(a,b=N|c:=3), (1, ab, 0), nil, Error)

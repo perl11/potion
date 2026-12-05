@@ -7,6 +7,7 @@ the x86 and x86_64 jit.
 #include <stdio.h>
 #include <stdlib.h>
 #include <math.h>
+#include <stddef.h>
 #include "potion.h"
 #include "internal.h"
 #include "opcodes.h"
@@ -985,11 +986,33 @@ void potion_x86_named(Potion *P, struct PNProto * volatile f, PNAsm * volatile *
   TAG_LABEL(tag);
 }
 
+void potion_c_defaults(PN sig, int from, int to, PN *args); // core/compile-c.c
+/* self and up to 6 arguments: the helper below takes 10 C arguments, the widest call */
+#define X86_DEFAULTS_MAX 7
+/* OP_CALL with fewer arguments than the closure's arity: the argument count check
+   and the defaults of its own signature, as in the VM and the arm64 jit. The call
+   site filled the defaults of its first nested function, whichever was called. */
+static PN potion_x86_call_defaults(Potion *P, PN callable, PN argcn, PN a0, PN a1,
+                                   PN a2, PN a3, PN a4, PN a5, PN a6) {
+  vPN(Closure) cl = PN_CLOSURE(callable);
+  int argc = PN_INT(argcn), i;
+  PN given[X86_DEFAULTS_MAX] = { a0, a1, a2, a3, a4, a5, a6 };
+  if (PN_IS_TUPLE(cl->sig)) {
+    PN err = potion_sig_check(P, cl, cl->arity, argc - 1);
+    if (err) return err;
+  }
+  PN args[cl->arity + 1];
+  for (i = 0; i < argc; i++)
+    args[i] = given[i];
+  potion_c_defaults(cl->sig, argc - 1, cl->arity, args + argc);
+  return potion_call(P, callable, cl->arity + 1, args);
+}
+
 // TODO: check for bytecode nodes and jit them as well?
 void potion_x86_call(Potion *P, struct PNProto * volatile f, PNAsm * volatile *asmp, PN_SIZE pos, long start) {
   PN_OP op = PN_OP_AT(f->asmb, pos);
   int argc = op.b - op.a; // including self
-  int i, tag_a1, tag_a2, tag_b, tag_c, tag_d;
+  int i, tag_a1, tag_a2, tag_b, tag_c, tag_d, tag_fast = 0, tag_end = 0;
 
   // check type of the closure
   X86_PRE(); ASM(0x8B); ASM_MOV_EBP(0x45, op.a)		// mov %rbp(A) %rax
@@ -1036,10 +1059,27 @@ void potion_x86_call(Potion *P, struct PNProto * volatile f, PNAsm * volatile *a
   // get the closure's function
   TAG_LABEL(tag_d);
   X86_PRE(); ASM(0x8B); ASM_MOV_EBP(0x45, op.a)      // d: mov %rbp(A) %rax
-  //[b]: got the method, call it (first special slot from PNClosure)
+  //[b]: the closure in %rax
   TAG_LABEL(tag_b);
+  /* fewer arguments than the callee's arity: the helper checks the count and fills
+     the defaults of the callee's own signature (the call site does not know the callee) */
+  if (argc <= X86_DEFAULTS_MAX) {
+    X86_MOV_RBP(0x89, op.a);                           // mov %rax %rbp(A): the closure
+    ASM(0x81); ASM(0x78); ASM(offsetof(struct PNClosure, arity));
+      ASMI(argc - 1);                                  // cmpl $numargs, arity(%rax)
+    ASM(0x0F); ASM(0x8E); TAG_PREP4(tag_fast); ASMI(0); // jle [fast]
+    X86_ARGO(start - 3, 0);                            // P
+    X86_ARGO(op.a, 1);                                 // the closure
+    X86_ARGO_IMM(PN_NUM(argc), 2);                     // self and the arguments
+    for (i = 0; i < argc; i++)
+      X86_ARGO(op.a + 1 + i, 3 + i);
+    X86_PRE(); ASM(0xB8); ASMN(potion_x86_call_defaults); // mov &potion_x86_call_defaults %rax
+    ASM(0xFF); ASM(0xD0);                              // callq *%rax
+    ASM(0xE9); TAG_PREP4(tag_end); ASMI(0);            // jmp [end]
+    TAG_LABEL4(tag_fast);
+  }
   X86_PRE(); ASM(0x8B); ASM(0x40);
-             ASM(sizeof(struct PNObject));	     // b: mov N(%rax) %rax
+             ASM(sizeof(struct PNObject));	     // mov N(%rax) %rax: the method
 
   // (Potion *, CL) as the first arguments
   X86_ARGO(start - 3, 0);
@@ -1050,7 +1090,7 @@ void potion_x86_call(Potion *P, struct PNProto * volatile f, PNAsm * volatile *a
     X86_ARGO(op.a + i - 1, i);				// mov regn, i(%esp)
   }
   /* a native with optional parameters (|loop=o,mode=N) cannot see how many arguments were given:
-   * the omitted ones in registers are nil, not whatever the register held (the defaults below overwrite them) */
+   * the omitted ones in registers are nil, not whatever the register held */
 #if PN_SIZE_T == 8
   /* up to the C slots of the widest native signature (10: P, cl, self + 7 arguments);
    * the 7th+ go to the stack slots that potion_jit_proto reserves */
@@ -1058,24 +1098,9 @@ void potion_x86_call(Potion *P, struct PNProto * volatile f, PNAsm * volatile *a
   for (i = argc + 2; i <= X86_PAD_MAX; i++)
     X86_ARGO_IMM(PN_NIL, i);
 #endif
-  // fill in defaults, arity from protos[0], not f
-  if (!PN_IS_EMPTY(f->protos)) {
-    vPN(Proto) c = (vPN(Proto)) PN_TUPLE_AT(f->protos, 0);
-    int arity = c->arity;
-    if (arity && (argc-1 < arity)) {
-      for (i = argc+1; i <= arity+1; i++) { //2: [0,1],2,3
-	PN sig = potion_sig_at(P, c->sig, i-2);
-	if (sig && PN_TUPLE_LEN(sig) == 3) {
-	  DBG_t(":=*%s[%d] ", AS_STR(PN_TUPLE_AT(sig, 2)), i+1);
-	  X86_ARGO_IMM(PN_TUPLE_AT(sig, 2), i+1); 	// mov $value, i(%esp) - default
-	} else if (sig) {
-	  DBG_t("|0 ");                                 // mov 0, i(%esp) - optional
-	  char type = (char)(PN_TUPLE_LEN(sig) > 1
-			     ? PN_INT(PN_TUPLE_AT(sig,1)) : 0);
-	  X86_ARGO_IMM(type ? potion_type_default(type) : 0, i+1);
-	}}}}
   DBG_t("\n");
   ASM(0xFF); ASM(0xD0); 				// callq *%rax
+  if (argc <= X86_DEFAULTS_MAX) TAG_LABEL4(tag_end);
   X86_MOV_RBP(0x89, op.a); 				// mov %rax %rbp(A): disp32 beyond register 15
 }
 
