@@ -16,10 +16,16 @@
 #undef PN_AST2
 #undef PN_AST3
 #undef PN_OP
-#define PN_AST(T, A)        potion_source(P, AST_##T, A, PN_NIL, PN_NIL, G->lineno, P->line)
-#define PN_AST2(T, A, B)    potion_source(P, AST_##T, A, B, PN_NIL, G->lineno, P->line)
-#define PN_AST3(T, A, B, C) potion_source(P, AST_##T, A, B, C, G->lineno, P->line)
-#define PN_OP(T, A, B)      potion_source(P, T, A, B, PN_NIL, G->lineno, P->line)
+/* A node has the line number and source line of its own text (thunk->begin): the
+   actions run after the parse, in an order which is not the one of the lines, so the
+   line counter and the last line of the parser are not those of the node. */
+#define PN_SRC_NODE(T, A, B, C) ({ PN yyl_ = PN_NIL; \
+      int yyln_ = yynode_line(P, yysrc(G, thunk->begin), &yyl_, A, B, C); \
+      potion_source(P, T, A, B, C, yyln_, yyl_); })
+#define PN_AST(T, A)        PN_SRC_NODE(AST_##T, A, PN_NIL, PN_NIL)
+#define PN_AST2(T, A, B)    PN_SRC_NODE(AST_##T, A, B, PN_NIL)
+#define PN_AST3(T, A, B, C) PN_SRC_NODE(AST_##T, A, B, C)
+#define PN_OP(T, A, B)      PN_SRC_NODE(T, A, B, PN_NIL)
 
 #define YYSTYPE PN
 #define YY_XTYPE Potion *
@@ -74,6 +80,9 @@ static inline PN pn_src_push(Potion *P, YYSTYPE *v) {
 #define SRC_TPL3(x,y,z)   SRC_TPL1(x), SRC_TPL1(y), SRC_TPL1(z)
 
 static PN yylastline(struct _GREG *G, int pos);
+static int yysrc(struct _GREG *G, int pos);
+static int yynode_line(Potion *P, int lineno, PN *line, PN a, PN b, PN c);
+static void yysrc_reset(Potion *P);
 %}
 
 potion = -- s:statements end-of-file { $$ = P->source = PN_AST(CODE, s) }
@@ -365,7 +374,7 @@ sep = (end-of-line | comma) (space | comment | end-of-line | comma)*
 comment	= '#' (!end-of-line utf8)*
 space = ' ' | '\f' | '\v' | '\t'
 end-of-line = ( '\r\n' | '\n' | '\r' )
-  { ++G->lineno; P->line = yylastline(G, thunk->begin); }
+  { ++G->lineno; }
 end-of-file = !.
 
 sig = args+ end-of-file
@@ -407,6 +416,7 @@ PN potion_parse(Potion *P, PN code, char *filename) {
   P->input = code;
   P->source = PN_NIL;
   P->pbuf = potion_asm_new(P);
+  yysrc_reset(P);
 #ifdef YY_DEBUG
   yydebug = P->flags;
 #endif
@@ -475,6 +485,7 @@ PN potion_sig(Potion *P, char *fmt) {
   P->input = potion_byte_str(P, fmt);
   P->source = out = PN_TUP0();
   P->pbuf = NULL;
+  yysrc_reset(P);
 #ifdef YY_DEBUG
   yydebug = P->flags;
 #endif
@@ -525,8 +536,50 @@ static PN yylastline(struct _GREG *G, int pos) {
   char *c, *nl, *s = G->buf;
   int i, l;
   for (i=pos-1; i>=0 && (*(s+i) != 10); i--);
-  if (i) nl = s+i+1; else nl = s;
+  nl = s+i+1;
   c = strchr(nl, 10);
   l = c ? c - nl : s + pos - nl;
   return l ? potion_byte_str2(G->data, nl, l) : PN_NIL;
+}
+
+/* the line number of the text at POS, and its source line in P->line (a GC root). The
+   actions jump back and forth (an outer rule begins before its inner rules): count the
+   newlines between the previous and this position, in both directions. */
+static int yysrc_at, yysrc_lineno, yysrc_start = -1;
+/* a new parse: the same parser and buffer addresses may come again with another text */
+static void yysrc_reset(Potion *P) {
+  yysrc_at = 0; yysrc_lineno = 1; yysrc_start = -1; P->line = PN_NIL;
+}
+static int yysrc(struct _GREG *G, int pos) {
+  Potion *P = G->data;
+  char *s = G->buf;
+  int ls;
+#define at yysrc_at
+#define lineno yysrc_lineno
+#define start yysrc_start
+  for (; at < pos; at++) if (s[at] == 10) lineno++;
+  for (; at > pos; at--) if (s[at - 1] == 10) lineno--;
+  for (ls = pos; ls > 0 && s[ls - 1] != 10; ls--);
+  if (ls != start || !P->line) { start = ls; P->line = yylastline(G, pos); }
+  return lineno;
+#undef at
+#undef lineno
+#undef start
+}
+
+/* a node begins with its first child: the smallest line of the node's own position
+   (often the last text captured inside it) and of its children, a tuple by its first */
+static int yynode_line(Potion *P, int lineno, PN *line, PN a, PN b, PN c) {
+  PN kids[3] = { a, b, c };
+  int i;
+  *line = P->line;
+  for (i = 0; i < 3; i++) {
+    PN k = kids[i];
+    if (PN_IS_TUPLE(k) && PN_TUPLE_LEN(k)) k = PN_TUPLE_AT(k, 0);
+    if (PN_IS_PTR(k) && PN_TYPE(k) == PN_TSOURCE) {
+      struct PNSource *t = (struct PNSource *)k;
+      if (t->loc.lineno > 0 && t->loc.lineno < lineno) { lineno = t->loc.lineno; *line = t->line; }
+    }
+  }
+  return lineno;
 }
