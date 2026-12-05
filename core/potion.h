@@ -888,14 +888,16 @@ static inline struct PNData *potion_data_alloc(Potion *P, int siz) {
 /// method caches
 /// (more great stuff from ian piumarta)
 ///
+/* the locals have names no caller uses: potion_send(r, ...) declared PN r = (PN)(r),
+   an argument named c or callargs was the macro's own */
 #define potion_send(RCV, MSG, ARGS...) ({ \
-    PN r = (PN)(RCV); \
-    PN c = potion_bind(P, r, (MSG)); \
-    if (PN_IS_CLOSURE(c)) { \
-      PN callargs[] = { r, ##ARGS }; \
-      c = potion_call(P, c, sizeof(callargs) / sizeof(PN), callargs); \
+    PN pnsend_rcv_ = (PN)(RCV); \
+    PN pnsend_cl_ = potion_bind(P, pnsend_rcv_, (MSG)); \
+    if (PN_IS_CLOSURE(pnsend_cl_)) { \
+      PN pnsend_args_[] = { pnsend_rcv_, ##ARGS }; \
+      pnsend_cl_ = potion_call(P, pnsend_cl_, sizeof(pnsend_args_) / sizeof(PN), pnsend_args_); \
     } \
-    c; \
+    pnsend_cl_; \
   })
 
 #define potion_method(RCV, MSG, FN, SIG) \
