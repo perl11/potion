@@ -481,15 +481,16 @@ void potion_x86_stack(Potion *P, struct PNProto * volatile f, PNAsm * volatile *
 }
 
 void potion_x86_registers(Potion *P, struct PNProto * volatile f, PNAsm * volatile *asmp, long start) {
-  PN_HAS_UPVALS(up);
   // (Potion *, self) in the first argument slot, self in the first register
   // DBG_v(";regs start %ld\n", start);
   X86_ARGI(start - 3, 0);
   X86_ARGI(start - 2, 1);
   X86_ARGI(start - 1, 2);
   X86_ARGI(0, 2);
-  // empty locals, since use of setlocal requires something there
-  if (up) {
+  /* nil locals, as the VM: setlocal of a captured one needs something there, and a
+     local which is read before any assignment (if (c): a = 1. a) is nil, not what the
+     stack slot held (the arguments are stored after this) */
+  {
     int argx = 0, regs = PN_INT(f->stack);
     for (argx = 0; argx < PN_TUPLE_LEN(f->locals); argx++) {
       X86_MOVQ(regs + argx, PN_NIL);
@@ -762,7 +763,7 @@ void potion_x86_mult(Potion *P, struct PNProto * volatile f, PNAsm * volatile *a
   });
 }
 
-/* / and %: the C helpers (an inline idiv traps on a zero divisor, and the
+/* / % and **: the C helpers (an inline idiv traps on a zero divisor, and the
    promotion of an out-of-range quotient to a double belongs there too) */
 #define X86_DIVREM(fn) \
   PN_OP op = PN_OP_AT(f->asmb, pos); \
