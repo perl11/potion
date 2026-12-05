@@ -25,7 +25,10 @@ potion=$bindir/potion$exe
 
 "$potion" -v || err "$potion -v failed"
 out=$("$potion" -I -e 'LOADER_PATH' 2>&1) || err "LOADER_PATH: $out"
-case "$out" in *"$libdir/potion"*) ;; *) err "the loader does not search $libdir/potion: $out" ;; esac
+want=$libdir/potion
+# windows: the loader has native paths (D:\a\...\lib\potion), msys the posix ones
+command -v cygpath >/dev/null 2>&1 && want=$(cygpath -w "$want")
+case "$out" in *"$want"*) ;; *) err "the loader does not search $want: $out" ;; esac
 
 for m in readline buffile pcre aio database; do
   if [ -f "$libdir/potion/$m$loadext" ]; then
