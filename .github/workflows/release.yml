@@ -1,0 +1,77 @@
+# Build the macOS and Windows packages of a release tag, check them (tools/distcheck.sh on
+# the unpacked package) and upload them as artifacts. They are signed and attached to the
+# GitHub release locally (the signing key is not in CI).
+name: release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: the release tag to build
+        required: true
+      buildfiles:
+        description: take Makefile, dist.mak and tools/distcheck.sh from this ref (fixes after the tag), or empty
+        required: false
+        default: ''
+jobs:
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ inputs.tag || github.ref }}
+        submodules: recursive
+        fetch-depth: 0
+    - if: ${{ inputs.buildfiles != '' }}
+      run: git checkout ${{ inputs.buildfiles }} -- Makefile dist.mak tools/distcheck.sh
+    - run: brew install automake autoconf libtool
+    - run: make dist PREFIX=/usr/local
+    - name: check the unpacked binary package
+      run: |
+        mkdir -p /tmp/pnpkg
+        tar xzf pkg/potion-*-apple-*[0-9].tar.gz -C /tmp/pnpkg
+        tools/distcheck.sh /tmp/pnpkg "$PWD" cc .dylib .bundle ""
+    - uses: actions/upload-artifact@v4
+      with:
+        name: potion-macos
+        path: pkg/*apple*.tar.gz
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+    - uses: msys2/setup-msys2@v2
+      with:
+        msystem: MINGW64
+        path-type: minimal
+        update: true
+        install: >-
+          git
+          base-devel
+          autoconf
+          automake
+          libtool
+          zip
+          unzip
+          mingw-w64-x86_64-toolchain
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ inputs.tag || github.ref }}
+        submodules: recursive
+        fetch-depth: 0
+    - if: ${{ inputs.buildfiles != '' }}
+      shell: msys2 {0}
+      run: git checkout ${{ inputs.buildfiles }} -- Makefile dist.mak tools/distcheck.sh
+    - shell: msys2 {0}
+      run: make dist PREFIX=/usr/local
+    - name: check the unpacked zip
+      shell: msys2 {0}
+      run: |
+        mkdir -p /tmp/pnpkg
+        ws=$PWD; cd /tmp/pnpkg && unzip -q "$ws"/pkg/potion-*.zip && cd "$ws"
+        tools/distcheck.sh /tmp/pnpkg "$PWD" cc .dll .dll .exe
+    - uses: actions/upload-artifact@v4
+      with:
+        name: potion-windows
+        path: pkg/*.zip

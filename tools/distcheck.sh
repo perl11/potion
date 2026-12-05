@@ -53,6 +53,15 @@ if command -v readelf >/dev/null 2>&1; then
   done
 fi
 
+if command -v otool >/dev/null 2>&1; then # macOS: the install names of the linked libraries
+  for f in "$potion" "$libdll" "$libdir"/libuv*.dylib "$libdir"/potion/*"$loadext"; do
+    [ -f "$f" ] || continue
+    if otool -L "$f" | grep -q "$builddir"; then
+      err "$f links to the build tree: $(otool -L "$f" | grep "$builddir")"
+    fi
+  done
+fi
+
 # a C program embedding the installed libpotion with the installed headers
 cat > embed.c <<'EOF'
 #include <stdio.h>

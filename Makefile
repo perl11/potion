@@ -350,6 +350,11 @@ ${LIBUV}: config.inc 3rd/libuv/Makefile
 	@${ECHO} MAKE $@
 	+${MAKE} -s -C 3rd/libuv libuv.la
 	cp -a 3rd/libuv/.libs/libuv*${DLL}* lib/ 2>/dev/null || cp 3rd/libuv/.libs/libuv.a lib/
+	@# macOS: libtool names the dylib by its absolute build directory, which libpotion and aio
+	@# record: relative to the executable instead, as libpotion
+	@if [ "${APPLE}" = 1 ]; then for f in lib/libuv.*.dylib; do \
+	  if [ -f "$$f" ] && [ ! -L "$$f" ]; then \
+	    install_name_tool -id "@executable_path/../lib/$$(basename $$f)" "$$f"; fi; done; fi
 	@touch $@
 
 # DYNLIBS
