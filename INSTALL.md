@@ -84,7 +84,23 @@ and `Potion_Init_aio(P)` from `core/internal.c`
 
 ## ~ installing ~
 
-    $ sudo make install
+    $ make install                     # PREFIX=/usr/local, sudo if needed
+    $ make install PREFIX=$HOME/potion # no sudo for a writable prefix
+
+The binaries, libpotion and the modules are linked to `PREFIX/lib`, and
+potion finds its modules in `PREFIX/lib/potion` from any directory.
+
+## ~ releasing ~
+
+    $ make distcheck
+    $ make release
+
+`make distcheck` builds the source tarball (with the libuv and pcre
+submodules), unpacks it in a scratch directory, builds, tests and installs
+it there, and checks the installed potion from outside the tree
+(`tools/distcheck.sh`: the modules load, no path into the build tree, a C
+program embeds the installed libpotion). `make release` runs it first.
+The tarball is made from the git index: commit or stage your changes.
 
 ## ~ building on windows ~
 

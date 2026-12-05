@@ -1,7 +1,8 @@
 # posix (linux, bsd, osx, solaris) + mingw with gcc/clang only
 .SUFFIXES: .y .c .i .o .opic .md .html
 .PHONY: all default bins libs pn static usage config clean doc rebuild check test bench tarball dist \
-        examples release deploy install grammar doxygen website testable
+        examples release deploy install grammar doxygen website testable \
+        distcheck relink-install
 .NOTPARALLEL: test
 
 SRC = core/asm.c core/ast.c core/compile.c core/compile-c.c core/contrib.c core/gc.c core/internal.c core/lick.c core/mt19937ar.c core/number.c core/objmodel.c core/primitive.c core/string.c core/syntax.c core/syntaxobj.c core/table.c core/vm.c
@@ -69,6 +70,9 @@ EXTLIBDEPS = ${LIBUV}
 ifneq ($(shell tools/config.sh "${CC}" lib -lsqlite3 sqlite3.h),1)
 PLIBS := $(filter-out database,${PLIBS})
 PLIBS_SRC := $(filter-out lib/database.c,${PLIBS_SRC})
+SQLITE_LIBS =
+else
+SQLITE_LIBS = -lsqlite3
 endif
 DYNLIBS = $(foreach m,${PLIBS},lib/potion/$m${LOADEXT})
 PLIBS_OBJ = ${PLIBS_SRC:.c=.${OPIC}}
@@ -156,7 +160,7 @@ config.inc: tools/config.sh config.mak
 core/config.h: config.inc core/version.h tools/config.sh config.mak
 	@${MAKE} -s -f config.mak $@
 
-core/version.h: config.mak $(wildcard $(shell git show-ref HEAD | ${SED} "s,^.* ,.git/,g"))
+core/version.h: config.mak $(wildcard .git/HEAD $(addprefix .git/,$(shell git symbolic-ref -q HEAD 2>/dev/null)))
 	@${MAKE} -s -f config.mak $@
 
 grammar: tools/greg.y
@@ -283,7 +287,7 @@ bin/potion-s${EXE}: lib/libpotion.a ${PLIBS_OBJS} ${PCRE2_LIB}
 	@${ECHO} LINK $@
 	@${CC} -c ${CFLAGS} ${INCS} -DSTATIC -o core/potion.os core/potion.c
 	@${CC} ${CFLAGS} ${LDFLAGS} core/potion.os -o $@ ${PLIBS_OBJS} \
-	  lib/libpotion.a ${PCRE2_LIB} ${LIBPTH} ${RPATH} ${EXTLIBS} ${LIBS} -lsqlite3
+	  lib/libpotion.a ${PCRE2_LIB} ${LIBPTH} ${RPATH} ${EXTLIBS} ${LIBS} ${SQLITE_LIBS}
 	@if [ "${DEBUG}" != "1" ]; then ${ECHO} STRIP $@; ${STRIP} $@; fi
 	@if [ "${SANDBOX}" = "1" ]; then rm bin/potion${EXE}; cd bin; ln -s potion-s${EXE} potion${EXE}; cd ..; fi
 
@@ -309,7 +313,7 @@ lib/libpotion${DLL}: ${PIC_OBJ} ${EXTLIBDEPS} core/config.h core/potion.h
 
 # 3rdparty EXTLIBS statically linked
 3rd/libuv/Makefile.am: .gitmodules
-	test -d .git && git submodule update --init && touch $@
+	if test -d .git; then git submodule update --init; fi; touch $@
 
 ifeq (${WIN32},1)
 PATCH_PHLPAPI2 = sed -i -e"s,-lphlpapi2,-liphlpapi," 3rd/libuv/Makefile.am
@@ -487,20 +491,35 @@ test/api/gc-bench${EXE}: ${OBJ_GC_BENCH} lib/libpotion.a
 examples: pn
 	for e in example/*.pn; do echo $$e; time bin/potion $$e; done
 
-dist: $(AIO_DEPS) bins libs static ${GREG}
+# the binaries, libpotion and the modules link to ${PREFIX}/lib, not to the build tree
+relink-install: $(AIO_DEPS) bins libs ${GREG}
 	+@if [ -n "${RPATH}" ]; then \
-	  rm -f ${BINS} ${PNLIB}; \
+	  rm -f bin/potion${EXE} bin/potion-s${EXE} ${PNLIB} ${DYNLIBS}; \
 	  $(MAKE) bins libs RPATH="${RPATH_INSTALL}"; \
 	fi
-	+$(MAKE) -f dist.mak $@ PREFIX="${PREFIX}" EXE=${EXE} DLL=${DLL} LOADEXT=${LOADEXT}
 
-install: bins libs $(AIO_DEPS) ${GREG} bin/potion-s${EXE}
+# and back to the build tree, after the packages are made
+RELINK_BUILD = if [ -n "${RPATH}" ]; then \
+	  rm -f bin/potion${EXE} bin/potion-s${EXE} ${PNLIB} ${DYNLIBS}; \
+	  $(MAKE) bins libs; \
+	fi
+
+dist: relink-install static
+	+$(MAKE) -f dist.mak $@ PREFIX="${PREFIX}" EXE=${EXE} DLL=${DLL} LOADEXT=${LOADEXT}
+	+@${RELINK_BUILD}
+
+install: relink-install bin/potion-s${EXE}
+	+$(MAKE) -f dist.mak $@ PREFIX="${PREFIX}"
+	+@${RELINK_BUILD}
+
+# build, test and install the source tarball in a scratch directory, then use the install
+distcheck: core/version.h core/syntax.c
 	+$(MAKE) -f dist.mak $@ PREFIX="${PREFIX}"
 
 tarball:
 	+$(MAKE) -f dist.mak $@ PREFIX="${PREFIX}"
 
-release: dist
+release: distcheck dist
 	+$(MAKE) -f dist.mak $@ PREFIX="${PREFIX}"
 
 deploy: release

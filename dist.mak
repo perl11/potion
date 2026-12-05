@@ -1,7 +1,8 @@
 # -*- makefile -*-
 include config.inc
 
-SUDO = sudo
+# sudo only for a prefix we cannot write to (make install PREFIX=/tmp/x needs none)
+SUDO ?= $(shell mkdir -p "${PREFIX}" 2>/dev/null; test -w "${PREFIX}" || echo sudo)
 GREG = bin/greg${EXE}
 
 ifeq (${PREFIX},)
@@ -13,6 +14,7 @@ endif
 
 VERSION   = $(shell ./tools/config.sh "${CC}" version)
 PLATFORM  = $(shell ./tools/config.sh "${CC}" target)
+REVISION  = $(shell sed -n 's/.*POTION_REV *"\(.*\)".*/\1/p' core/version.h)
 RELEASE  ?= ${VERSION}.${REVISION}
 PKG       = potion-${RELEASE}
 PKGBIN    = ${PKG}-${PLATFORM}
@@ -52,8 +54,16 @@ endef
 
 $(eval $(call EXPAND_DEPLOY))
 
-install: bin-dist
-	${SUDO} tar xfz pkg/${PKGBIN}.tar.gz -C $(PREFIX)/
+# the binary package only: the devel package needs doxygen and gtags
+ifeq (${WIN32},1)
+install: pkg/${PKGBIN}.zip
+	mkdir -p "$(PREFIX)"
+	cd "$(PREFIX)" && unzip -oq "$(CURDIR)/pkg/${PKGBIN}.zip"
+else
+install: pkg/${PKGBIN}.tar.gz
+	${SUDO} mkdir -p "$(PREFIX)"
+	${SUDO} tar xfz pkg/${PKGBIN}.tar.gz -C "$(PREFIX)/"
+endif
 
 bin-dist: ${BINDIST}
 
@@ -66,7 +76,7 @@ pkg/${PKGBIN}.tar.gz: core/config.h core/version.h bin/potion${EXE} \
 	cp lib/libpotion${DLL}         dist/lib/
 	cp -r lib/potion               dist/lib/
 	if [ ${WIN32} = 1 ]; then mv dist/lib/*.dll dist/bin/; fi
-	-if [ $(APPLE) = 1 ]; then rsync -a lib/libuv*.dylib dist/lib/; fi
+	-cp -a lib/libuv*${DLL}* dist/lib/ 2>/dev/null # the bundled libuv, of aio
 	cp core/potion.h               dist/include/potion/
 	cp core/config.h               dist/include/potion/
 	-cp doc/*.html doc/*.png       dist/share/potion/doc/
@@ -104,7 +114,7 @@ pkg/${PKGBIN}.zip: core/config.h core/version.h core/syntax.c bin/potion${EXE} \
 	rm -rf dist
 
 pkg/${PKGBIN}-devel.tar.gz: ${GREG} bin/potion-s${EXE} lib/libpotion.a
-	${MAKE} doxygen GTAGS
+	-${MAKE} doxygen GTAGS
 	rm -rf dist
 	mkdir -p dist dist/bin dist/include/potion dist/lib/potion \
                  dist/share/potion/doc/ref dist/share/potion/test
@@ -130,6 +140,7 @@ tarball: core/version.h core/syntax.c
 	-mkdir -p pkg
 	rm -rf ${PKG}
 	git checkout-index --prefix=${PKG}/ -a
+	git submodule foreach --quiet 'git checkout-index --prefix="$$toplevel/${PKG}/$$sm_path/" -a'
 	rm -f ${PKG}/.gitignore
 	+${MAKE} MANIFEST
 	cp MANIFEST ${PKG}/
@@ -153,4 +164,18 @@ GTAGS: ${SRC} core/*.h
 	  mv ${PKG}/ref doc/
 	rm -rf ${PKG}
 
-.PHONY: dist release deploy install tarball src-dist bin-dist
+# build, test and install the source tarball in a scratch directory, then use the installed
+# potion from another directory (tools/distcheck.sh): the release dependency
+DISTCHECK_DIR = $(CURDIR)/distcheck-${PKG}
+distcheck: tarball
+	rm -rf "${DISTCHECK_DIR}"
+	mkdir -p "${DISTCHECK_DIR}"
+	tar xzf pkg/${PKG}-src.tar.gz -C "${DISTCHECK_DIR}"
+	+cd "${DISTCHECK_DIR}/${PKG}" && $(MAKE) CC="${CC}" PREFIX="${DISTCHECK_DIR}/inst"
+	+cd "${DISTCHECK_DIR}/${PKG}" && $(MAKE) test PREFIX="${DISTCHECK_DIR}/inst"
+	+cd "${DISTCHECK_DIR}/${PKG}" && $(MAKE) install PREFIX="${DISTCHECK_DIR}/inst" SUDO=
+	tools/distcheck.sh "${DISTCHECK_DIR}/inst" "${DISTCHECK_DIR}/${PKG}" "${CC}" "${DLL}" "${LOADEXT}" "${EXE}"
+	rm -rf "${DISTCHECK_DIR}"
+	@echo "distcheck: pkg/${PKG}-src.tar.gz builds, tests and installs"
+
+.PHONY: dist release deploy install tarball src-dist bin-dist distcheck

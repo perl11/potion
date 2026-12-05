@@ -8,6 +8,7 @@
 /core/*.i
 /core/*.o
 /core/*.opic
+/core/*.os
 /core/syntax.c
 /.potion-syntax
 /test/api/potion-test
@@ -60,3 +61,4 @@
 /cover_db
 /xx.[Scp]
 /*.patch
+/distcheck-*/

@@ -3,13 +3,14 @@ on: [push, pull_request, workflow_dispatch]
 jobs:
   linux:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
     - uses: actions/checkout@v4
       with:
         submodules: recursive
         fetch-depth: 0
     - run: make check
+    - run: make distcheck
   msys:
     runs-on: windows-latest
     timeout-minutes: 10

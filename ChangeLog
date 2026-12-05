@@ -19,6 +19,10 @@ v0.4
           cmp with a non-list, stale locals of reused frames, the method cache
           after a rehash, aio handles moved by the GC (from p2)
         * libuv: upstream libuv (1.53), Aio_fs_poll removed (gone in libuv)
+        * make distcheck: build, test and install the source tarball, check the
+          install; make release runs it. make install works without doxygen
+          and sudo (writable PREFIX), ships the bundled libuv, links to
+          PREFIX/lib; the source tarball has the libuv and pcre submodules
         * A comparison type error ends the code also in the x86 JIT (nil < 40
           in a loop never ended); a syntax error is an Error object: eval and
           load return it, the interactive loop and the debugger go on (the
