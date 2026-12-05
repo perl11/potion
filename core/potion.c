@@ -27,7 +27,7 @@ static void potion_cmd_usage(Potion *P) {
   printf("usage: potion [options] [filename] [arguments]\n"
       "  -e  code           execute code instead of filename\n"
       "  -B, --bytecode     run with bytecode VM (slower, but cross-platform)\n"
-      "  -X, --x86          run with x86 JIT VM (faster, x86 and x86-64)\n"
+      "  -X, --x86          run with the JIT (faster, x86, x86-64 and aarch64)\n"
       "  -I, --inspect      print only the return value\n"
       "  -V, --verbose      show bytecode and ast info\n"
       "  -Ldirectory        add library search path\n"
