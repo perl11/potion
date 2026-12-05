@@ -174,19 +174,19 @@ tools/greg.c: tools/greg.y tools/greg.h tools/compile.c tools/tree.c
 
 core/callcc.o: core/callcc.c core/potion.h core/config.h core/internal.h
 	@${ECHO} CC $@ -O0 +frame-pointer
-	@${CC} -c ${CFLAGS} -O0 -fno-omit-frame-pointer ${INCS} -o $@ $<
+	@${CC} -c ${CFLAGS} -O0 -U_FORTIFY_SOURCE -fno-omit-frame-pointer ${INCS} -o $@ $<
 core/potion.o: core/potion.c core/potion.h core/config.h core/internal.h \
  core/opcodes.h core/khash.h core/table.h
 	@${ECHO} CC $@ -O0
-	@${CC} -c ${CFLAGS} -O0 ${INCS} -o $@ $<
+	@${CC} -c ${CFLAGS} -O0 -U_FORTIFY_SOURCE ${INCS} -o $@ $<
 ifneq (${FPIC},)
 core/callcc.${OPIC}: core/callcc.c core/potion.h core/config.h core/internal.h
 	@${ECHO} CC $@ -O0 +frame-pointer
-	@${CC} -c ${CFLAGS} -O0 ${FPIC} -fno-omit-frame-pointer ${INCS} -o $@ $<
+	@${CC} -c ${CFLAGS} -O0 -U_FORTIFY_SOURCE ${FPIC} -fno-omit-frame-pointer ${INCS} -o $@ $<
 core/potion.${OPIC}: core/potion.c core/potion.h core/config.h core/internal.h \
  core/opcodes.h core/khash.h core/table.h
 	@${ECHO} CC $@ -O0
-	@${CC} -c ${CFLAGS} -O0 ${FPIC} ${INCS} -o $@ $<
+	@${CC} -c ${CFLAGS} -O0 -U_FORTIFY_SOURCE ${FPIC} ${INCS} -o $@ $<
 endif
 
 core/potion.h: core/config.h
