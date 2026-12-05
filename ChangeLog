@@ -7,6 +7,12 @@ v0.4
           overflowing the tagged range give a double also in the number methods
         * Integer literals beyond the integer range (2^30 on 32-bit, 2^62 on
           64-bit) are doubles, they wrapped before
+        * Integer / and % are 64-bit in the x86 JIT (#36); a zero divisor gives
+          inf, -inf or nan instead of SIGFPE
+        * The JIT fills the defaults of the called function and checks its
+          argument count, as the VM; signatures with a type and a default
+          (c=N:=3) and defaults after | keep them
+        * Function() is an empty function, Compiled() an error (#87)
         * Nested ifs no longer clobber the condition of the enclosing if
         * Added Source match, find, pattern (the AST tree matcher), Table delete
           and exists, Tuple table, String size, exit(code) (from p2)
