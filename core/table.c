@@ -970,9 +970,13 @@ PN potion_tuple_cmp(Potion *P, PN cl, PN self, PN value) {
       else if (PN_TUPLE_LEN(self)) return PN_NUM(1);
       else return PN_ZERO;
     }
-  default:
-    potion_fatal("Invalid tuple cmp type");
-    return 0;
+  default: {
+    /* a list compared to a number, string or object: compare the strings, as
+       potion_any_cmp does for other receivers (it was a fatal error) */
+    PN s1 = potion_send(self, PN_string);
+    PN s2 = potion_send(value, PN_string);
+    return potion_send(s1, PN_cmp, s2);
+  }
   }
 }
 
