@@ -362,7 +362,7 @@ void potion_source_asmb(Potion *P, struct PNProto * volatile f, struct PNLoop *l
       PN_OP op; op.a = PN_S(t,0); // but 12bit only
       if (!PN_IS_PTR(a) && (PN)a == (PN)op.a) {
         PN_ASM2(OP_LOADPN, reg, PN_S(t,0));
-      } else if (a != PN_NIL && PN_IS_PTR(a)
+      } else if (a != PN_NIL && PN_IS_PTR(a) && PN_VTYPE(a) == PN_TSOURCE /* not the len of a string */
                  && PN_PART(a) == AST_LICK && PN_PART(a->a[0]) == AST_MSG) {
         vPN(Source) msg = a->a[0];
         PN tpl = PN_S(msg, 0);
@@ -414,7 +414,7 @@ void potion_source_asmb(Potion *P, struct PNProto * volatile f, struct PNLoop *l
 	DBG_c("values %d %s => %d\n", reg, AS_STR(a), (int)num);
         PN_ASM2(OP_LOADK, reg, num);
       }
-      if (PN_S(t,1) != PN_NIL && a->part != AST_LICK) {
+      if (PN_S(t,1) != PN_NIL && !(PN_IS_PTR(a) && PN_VTYPE(a) == PN_TSOURCE && a->part == AST_LICK)) {
         u8 breg = reg;
         PN_ASM1(OP_SELF, ++breg);
         PN_ARG_TABLE(PN_S(t,1), breg, 1);
