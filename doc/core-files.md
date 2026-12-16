@@ -1,7 +1,7 @@
 ---
 root: ..
 layout: default
-title: "core-files"
+title: "Core files"
 ---
 {% raw %}
 |-------------+----------------------------------------------------|

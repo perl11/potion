@@ -1,0 +1,39 @@
+# Sidebar navigation; doc/index.markdown lists the same sections.
+- section: Potion
+  pages:
+    - title: Home
+      url: index.html
+    - title: Download
+      url: download.html
+    - title: All docs
+      url: doc/index.html
+- section: Language
+  pages:
+    - title: Pamphlet
+      url: doc/start.html
+      desc: "ポーション: a short pamphlet by why the lucky stiff"
+    - title: Syntax objects
+      url: doc/syntax.html
+      desc: runtime parsers and greg grammars
+    - title: Regular expressions
+      url: doc/pcre.html
+      desc: pcre bindings
+    - title: Debugger and REPL
+      url: doc/debugger.html
+      desc: the interactive loop and the debugger
+    - title: Glossary
+      url: doc/glossary.html
+- section: Internals
+  pages:
+    - title: Internals
+      url: doc/INTERNALS.html
+      desc: the nature of potion's insides
+    - title: Core files
+      url: doc/core-files.html
+      desc: what is in core/
+    - title: Type representation
+      url: doc/types.html
+      desc: design notes, not implemented
+    - title: ARM64 JIT
+      url: doc/ARM64-JIT.html
+      desc: the AArch64 JIT

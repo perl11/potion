@@ -1,10 +1,10 @@
 ---
 root: ..
 layout: default
-title: "glossary"
+title: "Glossary"
 ---
 {% raw %}
-See the [pamphlet](start.md) for an overview of the potion syntax and data structures.
+See the [pamphlet](start.html) for an overview of the potion syntax and data structures.
 
 <a name="tuple">tuple</a>  
 an ordered list

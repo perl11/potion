@@ -1,7 +1,7 @@
 ---
 root: ..
 layout: default
-title: "the nature of potion's insides"
+title: "Potion internals"
 ---
 {% raw %}
 

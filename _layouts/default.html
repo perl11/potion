@@ -1,30 +1,37 @@
-{% assign root = page.root | default: "." %}<!DOCTYPE html>
-<html>
+{% assign root = page.root | default: "." %}{% assign here = page.url | remove_first: "/" %}{% assign last = here | slice: -1 %}{% if here == "" or last == "/" %}{% assign here = here | append: "index.html" %}{% endif %}<!DOCTYPE html>
+<html lang="en">
   <head>
-    <title>{{ page.title }}</title>
-    <link rel="stylesheet" href="{{ root }}/css/styles.css" type="text/css" media="screen">
-    <link rel="icon" type="image/x-icon" href="{{ root }}/favicon.ico">
     <meta charset="utf-8">
-    <meta name="description" content="Potion: an interpreted, object-oriented programming language.">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% if page.title and page.title != site.name %}{{ page.title }} · {% endif %}{{ site.name }}</title>
+    <link rel="stylesheet" href="{{ root }}/css/styles.css" type="text/css">
+    <link rel="icon" type="image/x-icon" href="{{ root }}/favicon.ico">
+    <meta name="description" content="{{ site.description }}">
   </head>
   <body>
-    <a href="https://github.com/perl11/potion/">
-      <img id="forkme" src="{{ root }}/images/forkme_right_red.png">
-    </a>
-    <h1>
-      {% capture logo %}<img id="logo" src="{{ root }}/images/potion.png">{% endcapture %}{{ page.title | replace_first: 'Potion', logo }}
-    </h1>
-    <div id="sidebar">
-      <ul id="sidebar-links">
-        <li><a href="{{ root }}/index.html">Home</a></li>
-        <li><a href="{{ root }}/pamphlet.html">Pamphlet</a></li>
-        <li><a href="{{ root }}/doc/index.html">Docs</a></li>
-        <li><a href="{{ root }}/download.html">Download</a></li>
-      </ul>
-      <div id="sidebar-border"></div>
-    </div>
-    <div id="content">
-      {{ content }}
+    <a id="forkme" href="{{ site.github }}"><img src="{{ root }}/images/forkme_right_red.png" alt="Fork me on GitHub"></a>
+    <header id="masthead">
+      <a href="{{ root }}/index.html"><img id="logo" src="{{ root }}/images/potion.png" alt="potion"></a>
+      <div>
+        <a id="site-title" href="{{ root }}/index.html">{{ site.name }}</a>
+        <p id="tagline">{{ site.tagline }}</p>
+      </div>
+    </header>
+    <div id="page">
+      <nav id="sidebar">
+        {% for group in site.data.nav %}
+        <h2>{{ group.section }}</h2>
+        <ul>
+          {% for item in group.pages %}
+          <li{% if item.url == here %} class="current"{% endif %}><a href="{{ root }}/{{ item.url }}">{{ item.title }}</a></li>
+          {% endfor %}
+        </ul>
+        {% endfor %}
+      </nav>
+      <main id="content">
+        {% unless content contains "<h1" or page.title == site.name %}<h1>{{ page.title }}</h1>{% endunless %}
+        {{ content }}
+      </main>
     </div>
   </body>
 </html>

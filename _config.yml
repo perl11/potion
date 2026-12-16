@@ -1,5 +1,10 @@
+name:         Potion
+tagline:      a little fast language
+description:  "Potion: an object- and mixin-oriented language with a JIT"
+github:       https://github.com/perl11/potion/
 permalink:    none
 markdown:     kramdown
 kramdown:
   input:      GFM
   hard_wrap:  false
+exclude:      [stuff]

@@ -1,6 +1,6 @@
 ---
 layout: default
-title: "The Potion language"
+title: "Potion"
 ---
 {% raw %}
 ## ~ readme ~

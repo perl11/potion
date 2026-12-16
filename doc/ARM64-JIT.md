@@ -1,7 +1,7 @@
 ---
 root: ..
 layout: default
-title: "The AArch64 (ARM64) JIT"
+title: "ARM64 JIT"
 ---
 {% raw %}
 # The AArch64 (ARM64) JIT
