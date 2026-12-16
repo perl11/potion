@@ -14,9 +14,10 @@ title: "The AArch64 (ARM64) JIT"
 > instruction-cache flushes. The ivar cache and the method cache are
 > 32-bit clean and enabled, as on x86 and ppc.
 >
-> Targets: Linux aarch64 and macOS arm64. Linux aarch64 is tested by a
-> cross build run under `qemu-aarch64` (see Testing); macOS arm64 is not
-> tested yet.
+> Targets: Linux aarch64 and macOS arm64. CI runs `make check` on a native
+> Linux arm64 runner (`ubuntu-24.04-arm`, gcc) and on `macos-latest` (Apple
+> Silicon, clang); a cross build under `qemu-aarch64` works too (see
+> Testing).
 
 ---
 
@@ -175,10 +176,14 @@ keep the instruction cache coherent with data writes.
 
 ## 3. Limitations
 
-- Continuations (`here`, `callcc`/`yield`, `core/callcc.c`) are x86 only:
-  on aarch64 `yield` prints `callcc/yield does not work outside of X86 yet`
-  with the VM and the JIT alike. `PN_SAVED_REGS` is 0; `POTION_ESP` and
-  `POTION_EBP` read `sp` and `x29`.
+- Continuations (`here`, `callcc`/`yield`, `core/callcc.c`) work on
+  aarch64 with the VM and the JIT, and `test/runtests.sh` runs
+  `test/flow/callcc.pn` and `except.pn` there. `POTION_ESP` and
+  `POTION_EBP` read `sp` and `x29`. With clang, `callcc` saves x19-x28
+  (`PN_SAVED_REGS` 10) and `yield` restores them in a naked function;
+  with gcc, `callcc` keeps a `__builtin_setjmp` buffer (`PN_SAVED_REGS`
+  5) and `yield` jumps to its receiver. A continuation can only be
+  resumed on the C stack it was taken on.
 - `potion_call` passes at most 15 words (self and 14 arguments), so does
   OP_CALL of the JIT; the bytecode VM calls bytecode closures with any
   number of arguments.
