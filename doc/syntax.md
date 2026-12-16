@@ -60,6 +60,26 @@ aggregates, and prints the same as sqlite for that subset. Not done:
 joins, subqueries, multi-column indexes, triggers, views, transactions.
 Tests: `make test.sql`.
 
+The B-tree engine is faster than sqlite on small databases and on many
+small statements, and slower on range queries and scans of bigger
+tables, because it copies every row out of its log. CPU seconds, best
+of 3 (measured with p2, which has the same engine), sqlite 3.54 with
+`synchronous=OFF` and `journal_mode=OFF` so neither engine syncs to
+disk; the queries are 5000 point lookups by rowid, 5000 index lookups,
+500 ranges, 20 scans with GROUP BY and 5000 updates:
+
+| phase        | 1000 rows: sqlite | btree | 20000 rows: sqlite | btree |
+|--------------|------------------:|------:|-------------------:|------:|
+| insert       | 0.079 | 0.032 | 1.766 | 0.929 |
+| point lookup | 0.228 | 0.090 | 0.226 | 0.123 |
+| index lookup | 0.229 | 0.096 | 0.232 | 0.133 |
+| range        | 0.031 | 0.024 | 0.065 | 0.127 |
+| scan         | 0.013 | 0.018 | 0.083 | 0.144 |
+| update       | 0.333 | 0.175 | 0.370 | 0.263 |
+
+It does not scale linearly yet: inserting 60000 rows took 31s, 20000
+rows 4.3s.
+
 ## Compiling a grammar
 
 `Syntax compile(name, source)` writes `source` to

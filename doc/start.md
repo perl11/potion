@@ -323,7 +323,7 @@ Double numbers use a boxed double-precision floating point number.
       2.4e-8
     </code>
 
-Seemless arbitrary-precision math is planned for the 1.0 release.
+There is no arbitrary-precision math: an integer result beyond the tagged range becomes a double, `2 ** 100` is `1267650600228229401496703205376.0`.
 
 ### Strings
 
@@ -504,11 +504,11 @@ As with methods, you can query an object to see if it has a given path.
 Yes, that’s the important stuff for now. But a number of new features are coming to Potion soon[^3].
 
 - Assignment extended to match and bind, for expressing conditions on object layout.
-- FFI (`extern`), debuggers (-d), external compilers (-c) (\_to c and native executable for the start\_).
-- Types and symbol tables. Types to be faster, and symtabs to be slower and more like a LISP and perl/ruby.
-- Compiler macros and compiler optimizations, like tailcall, constant folding, strength reduction.
+- FFI: `extern name(args)` parses and looks the C symbol up, but the arguments and the result are not translated yet, so calling it does not work.
+- Types and symbol tables. Types to be faster, and symtabs to be slower and more like a LISP and perl/ruby. (Today the types in a signature are not checked.)
+- Compiler macros and compiler optimizations, like tailcall, constant folding, strength reduction. (`Source match`, `find` and `pattern` match the AST already, see doc/syntax.md.)
 - Bignums, marshalling.
-- More libraries for os, ui, db, …
+- More libraries for os, ui, …
 - And also: Native threading. This is a biggie. It requires lock-free bags and some new native  
   atomic insns and parallelizing loops. The work-stealing sister language sol[^4] looks good,  
   it can yield to other threads. But if or if not to steal work, and if or not share data.
@@ -528,6 +528,8 @@ This are already in, but documented elsewhere[^5]:
 - `Syntax` objects: the potion parser, and greg grammars compiled at runtime to shared libraries (`Syntax compile(name, source)`), see doc/syntax.md.
 - PCRE2 regular expressions in the `pcre` module: `String match`, `captures`, `all`, `match_at`, `subst` and compiled `Regex` objects, see doc/pcre.md.
 - `readline` module providing a little repl if called without script
+- A debugger with breakpoints and stepping, `potion -d script.pn`, see doc/debugger.md.
+- The `database` module (sqlite3) and the SQL syntax, `potion --sql`, see doc/syntax.md.
 - Optional, named and default signature arguments.
 
 Thankyou for reading along. I hope this was only a brief interruption to an otherwise lush and exotic life. I’m sorry to disappoint with so little. Perhaps one day I can make things right?

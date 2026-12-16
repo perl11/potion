@@ -1,3 +1,10 @@
+Status: a design note, not implemented. Today potion has types only in
+function signatures: `(a=N, b=S)` records the type of each argument,
+which is not checked at a call; it gives the default of a missing
+optional argument (`N` 0, `S` "", any other type nil). A typed variable
+declaration, `x:Int = 1`, is a syntax error, and there is no type
+representation, inference or `unify_types` as described below.
+
 types representation
 --------------------
 

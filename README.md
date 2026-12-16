@@ -53,9 +53,14 @@ Its exciting points are:
    are part of the object model.
    (See COPYING for citations.)
 
- * Interpreter is thread-safe and reentrant.
-   I hope this will facilitate coroutines,
-   parallel interpreters and sandboxing.
+ * Interpreter is reentrant: its state lives
+   in the `Potion` struct passed to every call.
+   It is not thread-safe: the parser state and
+   some interned strings are process globals,
+   so run one interpreter per process. There
+   are continuations but no coroutines; a
+   `make SANDBOX=1` build drops file IO, the
+   module loader and the external compilers.
 
  * Small. About 15kloc of C in core/, without
    the generated parser. Install sloccount
@@ -114,6 +119,9 @@ Its exciting points are:
 
  * Functions with typed, optional and default
    arguments: `(a, b=N|c:=3)`, also with the JIT.
+   Argument types are not checked; a type gives
+   the default of a missing optional argument
+   (`N` 0, `S` "", else nil).
 
 However, some warnings:
 
@@ -124,7 +132,8 @@ However, some warnings:
    exceptions) exist for x86, x86-64 and
    AArch64 only.
 
- * No OS threads yet.
+ * No OS threads: there is no thread class,
+   and the aio (libuv) loop runs in one thread.
 
 
 ## ~ a whiff of potion ~
@@ -311,12 +320,15 @@ Space between messages gives a noun-verb feeling.
     (1, 2, 3) map (item=x, index=i): i display, x + 1.
 
 
-* Assign is match + bind really (~ planned ~).
+* Assign as match + bind (not implemented).
 
-Assignments are side-effects only, but here extended.  Atoms on the
-left-hand side (lhs) are trivial, but we prefer the power of LISP's
+Assignments are side-effects only. Today `=` assigns to a name, a
+path (`/x`), or defines a method (`Obj name = (): ...`); a tuple on
+the left, `(1, x) = (1, 2)`, is a syntax error ("Assignment to
+illegal variable"). The design extends this: atoms on the left-hand
+side (lhs) are trivial, but we prefer the power of LISP's
 destructuring-bind within macros, or prolog or elixirs matching. So
-= is actually a match operator which will recursively check if the
+= would be a match operator which recursively checks if the
 expressions on both left and right side match, and binds all found
 lhs variables.
 

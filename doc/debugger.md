@@ -77,7 +77,7 @@ A function definition is no stop: its body is, when the function is called.
 Limits:
 
 - **Evaluation at the prompt.** The expression is compiled as a separate program. It does
-  not see the local variables of the stopped function yet; use `/l` and `/u`.
+  not see the local variables of the stopped function; use `/l` and `/u`.
 - **Compiled programs.** Programs compiled with `--compile=c` or `--compile=exe` run without
   the VM debugger. Debug the source.
 
