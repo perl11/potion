@@ -10,6 +10,7 @@
 /core/*.opic
 /core/*.os
 /core/syntax.c
+/lib/syntax-sql.c
 /.potion-syntax
 /test/api/potion-test
 /test/api/potion-test.exe

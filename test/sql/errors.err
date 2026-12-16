@@ -1,0 +1,5 @@
+Error near line 4: UNIQUE constraint failed: u.a
+Parse error near line 5: no such table: nope
+Parse error near line 6: near "selec": syntax error
+  selec 1;
+  ^--- error here

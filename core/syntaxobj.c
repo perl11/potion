@@ -64,8 +64,25 @@ static PN potion_syntax_new(Potion *P, PN name, PN source, PN path,
   return object;
 }
 
-/// the named built-in syntax: "potion" (or NULL)
+/// the named syntax: "potion" (or NULL), or "sql" (the library libsyntax-sql, built with sqlite3)
 PN potion_syntax(Potion *P, const char *name) {
+  if (name && !strcmp(name, "sql")) {
+#ifndef SANDBOX
+    static void *handle;
+    static PNSyntaxParse parser;
+    if (!parser) {
+      if (!handle) handle = potion_dlopen_find(P, "libsyntax-sql");
+      if (handle) parser = (PNSyntaxParse)dlsym(handle, "sql_parse");
+      if (!parser)
+        return potion_syntax_error1(P, "Syntax library %s not found", "libsyntax-sql");
+    }
+    return potion_syntax_new(P, potion_str(P, "sql"), PN_NIL, PN_NIL,
+                             potion_str(P, "libsyntax-sql"), potion_str(P, "sql_parse"),
+                             parser, handle);
+#else
+    return potion_syntax_error1(P, "Dynamic syntax library disabled in sandbox: %s", "libsyntax-sql");
+#endif
+  }
   if (name && strcmp(name, "potion"))
     return potion_syntax_error1(P, "Unknown syntax: %s", name);
   return potion_syntax_new(P, potion_str(P, "potion"), PN_NIL, PN_NIL,

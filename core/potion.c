@@ -41,6 +41,7 @@ static void potion_cmd_usage(Potion *P) {
       "                     add -DPOTION_MODULE -fPIC -shared for a module\n"
       "      --compile=exe[,ccargs] build <filename>.out with the embedded bytecode\n"
       "      --check        check the script syntax and exit\n"
+      "      --sql          run SQL statements with sqlite3 (also a .sql script), using libsyntax-sql\n"
       "  -h, --help         show this helpful stuff\n"
 #ifdef DEBUG
       "  -D[itPpcvGJ?]       debugging flags, try -D?\n"
@@ -128,7 +129,14 @@ static PN potion_cmd_exec(Potion *P, PN buf, char *filename, char *compile, char
   if (PN_IS_PROTO(code)) {
     DBG_v("\n-- loaded --\n");
   } else {
-    code = potion_parse(P, buf, filename);
+    const char *ext = filename ? strrchr(filename, '.') : NULL;
+    if (ext && !strcmp(ext, ".sql")) PN_SET_SYNTAX(P, MODE_SQL);
+    if (PN_SYNTAX(P) == MODE_SQL) {
+      PN syntax = potion_syntax(P, "sql");
+      code = PN_TYPE(syntax) == PN_TERROR ? syntax
+           : potion_send(syntax, potion_str(P, "parse"), buf, potion_str(P, filename));
+    } else
+      code = potion_parse(P, buf, filename);
     if (!code || PN_TYPE(code) == PN_TERROR) { /* a syntax error */
       if (code) fprintf(stderr, "%s", AS_STR(code));
       potion_cmd_failed = 1;
@@ -358,6 +366,7 @@ int main(int argc, char *argv[]) {
     if (!strcmp(argv[i], "-s") || !strcmp(argv[i], "--stats")) {
       potion_cmd_stats(P); goto END; }
     if (!strcmp(argv[i], "--check")) { exec = EXEC_CHECK; continue; }
+    if (!strcmp(argv[i], "--sql")) { PN_SET_SYNTAX(P, MODE_SQL); continue; }
     if (!strncmp(argv[i], "--compile=", 10)) {
       exec = EXEC_COMPILE; compile = &argv[i][10]; continue; }
     if (!strcmp(argv[i], "--compile") || !strcmp(argv[i], "-c")) {

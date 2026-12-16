@@ -75,6 +75,11 @@ else
 SQLITE_LIBS = -lsqlite3
 endif
 DYNLIBS = $(foreach m,${PLIBS},lib/potion/$m${LOADEXT})
+# the sql syntax (MODE_SQL, --sql) runs its statements with sqlite3 too
+ifneq (${SQLITE_LIBS},)
+SQL_SYNTAX = lib/potion/libsyntax-sql${LOADEXT}
+DYNLIBS += ${SQL_SYNTAX}
+endif
 PLIBS_OBJ = ${PLIBS_SRC:.c=.${OPIC}}
 PLIBS_OBJS = ${PLIBS_SRC:.c=.o}
 OBJS = o
@@ -375,6 +380,15 @@ lib/potion/buffile${LOADEXT}: core/config.h core/potion.h \
 	  lib/buffile.${OPIC} ${LIBPTH} -lpotion ${LIBS} > /dev/null
 	@${LIBPNA_BACK}
 
+lib/potion/libsyntax-sql${LOADEXT}: core/config.h core/potion.h \
+  lib/syntax-sql.${OPIC} lib/libpotion${DLL}
+	@${ECHO} LD $@
+	@${LIBPNA_AWAY}
+	@${CC} $(DEBUGFLAGS) -o $@ $(subst libpotion,potion/libsyntax-sql,${LDDLLFLAGS}) ${RPATH} \
+	  lib/syntax-sql.${OPIC} ${LIBPTH} -lpotion -lsqlite3 ${LIBS} > /dev/null
+	@${LIBPNA_BACK}
+.PRECIOUS: lib/syntax-sql.c
+
 lib/potion/database${LOADEXT}: core/config.h core/potion.h \
   lib/database.${OPIC} lib/database.c lib/libpotion${DLL}
 	@${ECHO} LD $@
@@ -465,6 +479,11 @@ check: test
 test: pn libs test/api/potion-test${EXE} test/api/gc-test${EXE}
 	test/runtests.sh -q
 	+$(MAKE) -s test.compile-c
+	+$(MAKE) -s test.sql
+
+.PHONY: test.sql
+test.sql: bin/potion${EXE} libs
+	@test/sql.sh "${SQL_SYNTAX}"
 
 .PHONY: test.compile-c
 test.compile-c: bin/potion${EXE} lib/libpotion${DLL} lib/libpotion.a

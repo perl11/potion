@@ -649,15 +649,16 @@ typedef enum {
   MAX_EXEC = 5      ///< sanity-check (possible stack overwrites by callcc)
 } exec_mode_t;
 
-// we combine the exclusive enum 0-4 for exec, then the exclusive syntax modes 16-18,
-// and finally the inclusive debugging modes
-#define EXEC_BITS 4 ///< 0-4
+// P->flags: the exclusive exec enum 0-4 in the low EXEC_BITS bits, then the exclusive syntax
+// mode in the next SYNTAX_BITS bits (a value, not bit flags), then the inclusive debugging flags.
+#define EXEC_BITS 4   ///< 0-4
+#define SYNTAX_BITS 3 ///< 0-7: unset, potion, p5, p6, sql, 3 free
 /// the exclusive exec mode of the flags: EXEC_CHECK (3) has the bit of EXEC_DEBUG (2)
 #define PN_EXEC_MODE(P)  ((P)->flags & ((1 << EXEC_BITS) - 1))
 #define PN_DEBUGGING(P)  (PN_EXEC_MODE(P) == EXEC_DEBUG)
 
-/// the exclusive syntax mode: a value in the 2 bits above the exec mode, not bit flags
-#define PN_SYNTAX_BITS  (3 << EXEC_BITS)
+/// the exclusive syntax mode: a value in the SYNTAX_BITS bits above the exec mode, not bit flags
+#define PN_SYNTAX_BITS  (((1 << SYNTAX_BITS) - 1) << EXEC_BITS)
 #define PN_SYNTAX(P)    ((int)((P)->flags & PN_SYNTAX_BITS))
 #define PN_SET_SYNTAX(P, m) ((P)->flags = (Potion_Flags)(((P)->flags & ~PN_SYNTAX_BITS) | (m)))
 
@@ -665,21 +666,22 @@ typedef enum {
   MODE_STD    = 1<<EXEC_BITS,   ///< 0x10 plain potion syntax
   MODE_P2     = 2<<EXEC_BITS,   ///< 0x20 p5 syntax with the p2 extensions (p2)
   MODE_P6     = 3<<EXEC_BITS,   ///< 0x30 p6 syntax (p2)
-  MAX_SYNTAX  = (1<<(EXEC_BITS+2))-1     ///< 0x3f: the syntax and exec bits together
+  MODE_SQL    = 4<<EXEC_BITS,   ///< 0x40 sql statements (--sql, .sql): libsyntax-sql, sqlite3
+  MAX_SYNTAX  = (1<<(EXEC_BITS+SYNTAX_BITS))-1     ///< 0x7f: the syntax and exec bits together
 } syntax_mode_t;
 
 typedef enum {
   // exec + syntax + debug flags:
-  DEBUG_INSPECT = 1<<(EXEC_BITS+2),	 // 0x0040
-  DEBUG_VERBOSE = 1<<(EXEC_BITS+3)	 // 0x0080
+  DEBUG_INSPECT = 1<<(EXEC_BITS+SYNTAX_BITS),	 // 0x0080
+  DEBUG_VERBOSE = 1<<(EXEC_BITS+SYNTAX_BITS+1)	 // 0x0100
 #ifdef DEBUG
   ,
-  DEBUG_TRACE   = 1<<(EXEC_BITS+4),  	 // 0x0100
-  DEBUG_PARSE   = 1<<(EXEC_BITS+5),	 // 0x0200
-  DEBUG_PARSE_VERBOSE = 1<<(EXEC_BITS+6),// 0x0400
-  DEBUG_COMPILE = 1<<(EXEC_BITS+7),	 // 0x2000
-  DEBUG_GC      = 1<<(EXEC_BITS+8),	 // 0x0800
-  DEBUG_JIT     = 1<<(EXEC_BITS+9)	 // 0x1000
+  DEBUG_TRACE   = 1<<(EXEC_BITS+SYNTAX_BITS+2),  	 // 0x0200
+  DEBUG_PARSE   = 1<<(EXEC_BITS+SYNTAX_BITS+3),	 // 0x0400
+  DEBUG_PARSE_VERBOSE = 1<<(EXEC_BITS+SYNTAX_BITS+4),// 0x0800
+  DEBUG_COMPILE = 1<<(EXEC_BITS+SYNTAX_BITS+5),	 // 0x1000
+  DEBUG_GC      = 1<<(EXEC_BITS+SYNTAX_BITS+6),	 // 0x2000
+  DEBUG_JIT     = 1<<(EXEC_BITS+SYNTAX_BITS+7)	 // 0x4000
 #endif
 } Potion_Flags;
 
