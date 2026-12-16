@@ -25,7 +25,7 @@ check() { # what file got expected-file
 clean() { rm -f test/sql/sqltest-*.db test/sql/sqltest-*.idx; }
 for f in test/sql/*.sql; do
     b=${f%.*}
-    only=$(sed -n '1s/^\(--\|#\) backend: *\([a-z]*\).*/\2/p' "$f")
+    only=$(sed -n -e '1s/^-- backend: *\([a-z]*\).*/\1/p' -e '1s/^# backend: *\([a-z]*\).*/\1/p' "$f")  # no \| alternation: BSD sed
     case $f in *.sql) sw=--sql ;; *) sw= ;; esac
     [ -f "$b.err" ] && err="$b.err" || { err="$tmp/empty"; : > "$err"; }
     for be in $backends; do
