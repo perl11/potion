@@ -1,12 +1,12 @@
 Parse error near line 12: no such column: group_concat
   select group_concat from t;
          ^--- error here
-Parse error near line 21: near "selec": syntax error
+Parse error near line 22: near "selec": syntax error
   selec 1;
   ^--- error here
-Parse error near line 22: no such table: nope
-Parse error near line 23: no such column: nocol
+Parse error near line 23: no such table: nope
+Parse error near line 24: no such column: nocol
   select nocol from t;
          ^--- error here
-Error near line 26: UNIQUE constraint failed: u.a
-Parse error near line 34: default value of column [a] is not constant
+Error near line 27: UNIQUE constraint failed: u.a
+Parse error near line 35: default value of column [a] is not constant

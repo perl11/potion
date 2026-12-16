@@ -1882,6 +1882,32 @@ static int utf8_off(const char *s, int n, int k) {
   return i;
 }
 
+/* round |v| < 2^52 to d (1..30) decimals as sqlite's round(): the exact decimal value of the double
+   decides, a tie goes away from zero. glibc's "%.*f" alone rounds a tie to even (round(0.125, 2)
+   is 0.13 in sqlite, "%.2f" gives 0.12), and scaling by 10^d first moves values across the half
+   (797.68499999999995, the double of 797.685, became 797.69). 340 decimals show every digit of a
+   double above 1e-87; anything smaller rounds to 0 at 30 decimals anyway. */
+static double round_dec(double v, int d) {
+  char buf[400], *dot, *p;
+  int up, neg = v < 0;
+  snprintf(buf, sizeof buf, "%.340f", neg ? -v : v);
+  dot = strchr(buf, '.');
+  p = dot + 1 + d;                         /* the first dropped digit */
+  up = *p >= '5';                          /* exact digits: a '5' is a tie or above it, both round away */
+  *p = '\0';
+  if (up) {                                /* add one unit in the last kept digit */
+    char *q = p - 1;
+    for (;; q--) {
+      if (q == dot) continue;
+      if (q < buf) { memmove(buf + 1, buf, strlen(buf) + 1); buf[0] = '1'; break; }
+      if (*q == '9') *q = '0';
+      else { (*q)++; break; }
+    }
+  }
+  v = strtod(buf, NULL);
+  return neg ? -v : v;
+}
+
 static V func(Ctx *cx, E *e) {
   const char *f = e->name;
   V a[3];
@@ -1945,11 +1971,15 @@ static V func(Ctx *cx, E *e) {
     if (a[0].t != SBT_NULL) {
       V x = v_numeric(a[0]);
       int64_t d = n == 2 ? v_toint(a[1]) : 0;
-      double v = x.t == SBT_INTEGER ? (double)x.i : x.r, m;
+      double v = x.t == SBT_INTEGER ? (double)x.i : x.r;
       if (d < 0) d = 0;
       if (d > 30) d = 30;
-      m = pow(10.0, (double)d);
-      v = v < 0 ? -floor(-v * m + 0.5) / m : floor(v * m + 0.5) / m;
+      /* as sqlite's roundFunc: no fraction above 2^52; 0 digits round half away from zero; else the
+         exact decimal of the double is rounded by printing it (scaling by 10^d first rounded
+         797.68499999999995, the double of 797.685, up to 797.69; sqlite gives 797.68) */
+      if (v < -4503599627370496.0 || v > 4503599627370496.0) ;
+      else if (d == 0) v = (double)(int64_t)(v + (v < 0 ? -0.5 : 0.5));
+      else v = round_dec(v, (int)d);
       r = v_real(v);
     }
   } else if ((!strcasecmp(f, "trim") || !strcasecmp(f, "ltrim") || !strcasecmp(f, "rtrim")) && (n == 1 || n == 2)) {

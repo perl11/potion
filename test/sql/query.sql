@@ -16,6 +16,7 @@ select id from t where name = 'cy';
 select name, count(*) from t group by n > 3 order by 1;
 select 7 / 2, 7 % 3, 7 / 2.0, 1 / 0, 'a' || 1 || 2.5, -(-3), 1 < 'a', null = null, coalesce(null, 3);
 select substr('hello', 2, 3), replace('aXbX', 'X', '-'), instr('hello', 'l'), trim('  x  '), round(2.567, 2), abs(-4);
+select round(797.685, 2), round(2.5), round(-2.5), round(0.125, 2), round(1.005, 2), round(-797.685, 2), round(1e300, 2);
 select case when 1 > 2 then 'a' when 2 > 1 then 'b' else 'c' end, case 3 when 3 then 'three' end;
 select 1 in (1, 2), 5 not in (1, 2), 3 between 1 and 2, cast('12' as integer) + 1, cast(3 as text) || 'x';
 selec 1;
