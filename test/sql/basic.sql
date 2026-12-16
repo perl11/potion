@@ -1,3 +1,4 @@
+-- backend: sqlite
 -- tables, NULL, quotes, floats and blobs, as the sqlite3 shell prints them
 create table t(a, b);
 insert into t values (1, 'x'), (2, NULL), (3.5, 'y''z');

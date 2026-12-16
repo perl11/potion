@@ -41,7 +41,8 @@ static void potion_cmd_usage(Potion *P) {
       "                     add -DPOTION_MODULE -fPIC -shared for a module\n"
       "      --compile=exe[,ccargs] build <filename>.out with the embedded bytecode\n"
       "      --check        check the script syntax and exit\n"
-      "      --sql          run SQL statements with sqlite3 (also a .sql script), using libsyntax-sql\n"
+      "      --sql          run SQL statements (also a .sql script), using libsyntax-sql\n"
+      "      --sql-backend=NAME  the SQL engine: sqlite (when built with it) or btree (its own)\n"
       "  -h, --help         show this helpful stuff\n"
 #ifdef DEBUG
       "  -D[itPpcvGJ?]       debugging flags, try -D?\n"
@@ -367,6 +368,8 @@ int main(int argc, char *argv[]) {
       potion_cmd_stats(P); goto END; }
     if (!strcmp(argv[i], "--check")) { exec = EXEC_CHECK; continue; }
     if (!strcmp(argv[i], "--sql")) { PN_SET_SYNTAX(P, MODE_SQL); continue; }
+    if (!strncmp(argv[i], "--sql-backend=", 14)) {   /* read by lib/syntax-sql.y when it opens a database */
+      potion_define_global(P, PN_STR("sqlbackend"), PN_STR(argv[i] + 14)); continue; }
     if (!strncmp(argv[i], "--compile=", 10)) {
       exec = EXEC_COMPILE; compile = &argv[i][10]; continue; }
     if (!strcmp(argv[i], "--compile") || !strcmp(argv[i], "-c")) {

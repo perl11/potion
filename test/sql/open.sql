@@ -1,3 +1,4 @@
+-- backend: sqlite
 -- .open switches the database: a file one keeps the table across the reopen
 .open sqltest-open.db
 create table k(v);

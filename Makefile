@@ -75,10 +75,12 @@ else
 SQLITE_LIBS = -lsqlite3
 endif
 DYNLIBS = $(foreach m,${PLIBS},lib/potion/$m${LOADEXT})
-# the sql syntax (MODE_SQL, --sql) runs its statements with sqlite3 too
-ifneq (${SQLITE_LIBS},)
+# the sql syntax (MODE_SQL, --sql) runs its statements with sqlite3 when it is found, else (and with
+# .backend btree / --sql-backend=btree) with its own B-tree engine, lib/sqlbt.c
 SQL_SYNTAX = lib/potion/libsyntax-sql${LOADEXT}
 DYNLIBS += ${SQL_SYNTAX}
+ifneq (${SQLITE_LIBS},)
+SQLITE_DEFS = -DHAVE_SQLITE
 endif
 PLIBS_OBJ = ${PLIBS_SRC:.c=.${OPIC}}
 PLIBS_OBJS = ${PLIBS_SRC:.c=.o}
@@ -380,12 +382,18 @@ lib/potion/buffile${LOADEXT}: core/config.h core/potion.h \
 	  lib/buffile.${OPIC} ${LIBPTH} -lpotion ${LIBS} > /dev/null
 	@${LIBPNA_BACK}
 
+lib/syntax-sql.${OPIC}: lib/syntax-sql.c lib/sqlbt.h core/config.h
+	@${ECHO} CC $@
+	@${CC} -c ${FPIC} ${CFLAGS} ${SQLITE_DEFS} ${INCS} -o $@ $<
+lib/sqlbt.${OPIC}: lib/sqlbt.c lib/sqlbt.h
+	@${ECHO} CC $@
+	@${CC} -c ${FPIC} ${CFLAGS} ${INCS} -o $@ $<
 lib/potion/libsyntax-sql${LOADEXT}: core/config.h core/potion.h \
-  lib/syntax-sql.${OPIC} lib/libpotion${DLL}
+  lib/syntax-sql.${OPIC} lib/sqlbt.${OPIC} lib/libpotion${DLL}
 	@${ECHO} LD $@
 	@${LIBPNA_AWAY}
 	@${CC} $(DEBUGFLAGS) -o $@ $(subst libpotion,potion/libsyntax-sql,${LDDLLFLAGS}) ${RPATH} \
-	  lib/syntax-sql.${OPIC} ${LIBPTH} -lpotion -lsqlite3 ${LIBS} > /dev/null
+	  lib/syntax-sql.${OPIC} lib/sqlbt.${OPIC} ${LIBPTH} -lpotion ${SQLITE_LIBS} ${LIBS} > /dev/null
 	@${LIBPNA_BACK}
 .PRECIOUS: lib/syntax-sql.c
 
@@ -483,7 +491,7 @@ test: pn libs test/api/potion-test${EXE} test/api/gc-test${EXE}
 
 .PHONY: test.sql
 test.sql: bin/potion${EXE} libs
-	@test/sql.sh "${SQL_SYNTAX}"
+	@test/sql.sh "${SQLITE_LIBS}"
 
 .PHONY: test.compile-c
 test.compile-c: bin/potion${EXE} lib/libpotion${DLL} lib/libpotion.a

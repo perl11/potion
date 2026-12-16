@@ -1,3 +1,4 @@
+-- backend: sqlite
 -- CREATE TRIGGER .. END is one statement, also with CASE .. END and an identifier ending in "end"
 create table t(a, legend);
 create table log(x);
