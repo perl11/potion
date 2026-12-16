@@ -2,18 +2,19 @@
 layout: default
 title: Download Potion
 ---
-Download potion from [here](http://github.com/perl11/potion).
-Then unpack potion, cd to that directory, and run:
+Get the source from [github.com/perl11/potion](https://github.com/perl11/potion):
 
+    $ git clone --recursive https://github.com/perl11/potion.git
+    $ cd potion
     $ make
 
-There should be no errors and you should see a welcome message at the end of the output. If anything goes wrong,
-report it [here](http://github.com/perl11/potion/issues).
-
-You now have a 'potion' binary in the directory. Optionally, to test it, run:
+You get `bin/potion`. To test it, run:
 
     $ make test
 
-## ~
+and run a script with
 
-    $ ./potion the_file_to_run.pn
+    $ bin/potion script.pn
+
+`make install` installs it (`PREFIX=/usr/local` by default). Report problems
+[here](https://github.com/perl11/potion/issues).
