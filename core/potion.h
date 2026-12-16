@@ -656,14 +656,16 @@ typedef enum {
 #define PN_EXEC_MODE(P)  ((P)->flags & ((1 << EXEC_BITS) - 1))
 #define PN_DEBUGGING(P)  (PN_EXEC_MODE(P) == EXEC_DEBUG)
 
+/// the exclusive syntax mode: a value in the 2 bits above the exec mode, not bit flags
+#define PN_SYNTAX_BITS  (3 << EXEC_BITS)
+#define PN_SYNTAX(P)    ((int)((P)->flags & PN_SYNTAX_BITS))
+#define PN_SET_SYNTAX(P, m) ((P)->flags = (Potion_Flags)(((P)->flags & ~PN_SYNTAX_BITS) | (m)))
+
 typedef enum {
-  MODE_STD    = 1<<EXEC_BITS,   ///< 0x10 16 plain potion syntax
-#ifdef P2
-  MODE_P2     = MODE_STD+1,     ///< 0x11 17 use p2 extensions
-  MODE_P6     = MODE_STD+2,     ///< 0x12 18 syntax p6. other via use syntax ""
-#endif
-  // room for registered syntax modules 18-63 (45 modules: p5, p6, sql, c, ...)
-  MAX_SYNTAX  = (1<<(EXEC_BITS+2))-1     ///< sanity-check
+  MODE_STD    = 1<<EXEC_BITS,   ///< 0x10 plain potion syntax
+  MODE_P2     = 2<<EXEC_BITS,   ///< 0x20 p5 syntax with the p2 extensions (p2)
+  MODE_P6     = 3<<EXEC_BITS,   ///< 0x30 p6 syntax (p2)
+  MAX_SYNTAX  = (1<<(EXEC_BITS+2))-1     ///< 0x3f: the syntax and exec bits together
 } syntax_mode_t;
 
 typedef enum {

@@ -1407,7 +1407,7 @@ PN potion_eval(Potion *P, PN bytes) {
     : potion_parse(P, bytes, "<eval>");
   if (PN_TYPE(code) != PN_TSOURCE) return code;
   code = potion_send(code, PN_compile, PN_NIL, PN_NIL);
-  return potion_run(P, code, P->flags & EXEC_JIT);
+  return potion_run(P, code, PN_EXEC_MODE(P) == EXEC_JIT);
 }
 
 /* ---- AST tree matching, for pattern based rewrites of the parsed tree ----
