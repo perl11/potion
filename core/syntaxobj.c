@@ -64,7 +64,7 @@ static PN potion_syntax_new(Potion *P, PN name, PN source, PN path,
   return object;
 }
 
-/// the named syntax: "potion" (or NULL), or "sql" (the library libsyntax-sql, built with sqlite3)
+/// the named syntax: "potion" (or NULL), or "sql" (the library libsyntax-sql: sqlite3 when built with it, else lib/sqlbt.c)
 PN potion_syntax(Potion *P, const char *name) {
   if (name && !strcmp(name, "sql")) {
 #ifndef SANDBOX

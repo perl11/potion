@@ -8,7 +8,7 @@ compiled at runtime into a shared library.
 | Method | Returns |
 |---|---|
 | `Syntax potion` | the potion parser |
-| `Syntax get(name)` | the built-in syntax `name` (only `"potion"`); else the error `Unknown syntax: NAME` |
+| `Syntax get(name)` | the built-in syntax `name`: `"potion"` or `"sql"` (see below); else the error `Unknown syntax: NAME` |
 | `Syntax compile(name, source)` | a grammar compiled from the greg source, see below |
 
 ## Instance methods
@@ -28,6 +28,37 @@ The potion parser returns the AST (a `Source`), which compiles with
 
     f = Syntax potion parse("3 * 4", "<x>") compile(nil, nil)
     f call                                #=> 12
+
+## The sql syntax
+
+`potion --sql` (or any `.sql` script) runs SQL statements the way the
+sqlite3 shell does: statements end with `;`, rows print in list mode
+(columns joined by `|`, NULL as empty), errors are reported like the
+shell's (`Parse error near line N: ..`) and the script goes on; the exit
+code is 1 after an error. The shell commands `.open FILE` and
+`.backend btree|sqlite` work; the database is `:memory:` until an
+`.open`. The parser is the library `libsyntax-sql`
+(`lib/syntax-sql.y`), also as `Syntax get("sql")`.
+
+    $ potion --sql
+    CREATE TABLE t (id INTEGER PRIMARY KEY, name TEXT);
+    INSERT INTO t (name) VALUES ('ann'), ('bob');
+    SELECT * FROM t;
+    1|ann
+    2|bob
+
+There are two engines. With sqlite3 (found at build time) it is the
+default. The other one is potion's own B-tree engine (`lib/sqlbt.c`):
+`NAME.db` is an append-only log of the tables and rows, `NAME.idx` holds
+the B-trees (the rowids and every index) in 4 KiB pages; a missing or
+stale `.idx` is rebuilt from the log. It is the default without sqlite3,
+otherwise selected with `--sql-backend=btree` or `.backend btree`. It
+covers CREATE/DROP TABLE and INDEX (also UNIQUE), INSERT, UPDATE,
+DELETE, SELECT with WHERE, GROUP BY, HAVING, DISTINCT, ORDER BY,
+LIMIT/OFFSET, DEFAULT values, the usual operators, functions and
+aggregates, and prints the same as sqlite for that subset. Not done:
+joins, subqueries, multi-column indexes, triggers, views, transactions.
+Tests: `make test.sql`.
 
 ## Compiling a grammar
 

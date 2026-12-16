@@ -457,6 +457,19 @@ int main(int argc, char *argv[]) {
     } else {
       potion_cmd_exec(P, buf, fn, compile, addmodules);
     }
+  } else if (PN_SYNTAX(P) == MODE_SQL) {
+    /* potion --sql without a script reads it from stdin, as the sqlite3 shell does */
+    size_t len = 0, cap = 4096, n;
+    char *s = malloc(cap);
+    while (s && (n = fread(s + len, 1, cap - len, stdin)) > 0)
+      if ((len += n) == cap) s = realloc(s, cap *= 2);
+    if (!s) potion_fatal("out of memory reading stdin");
+    PN args = PN_TUP0();
+    PN_PUSH(args, PN_STR("-"));
+    potion_define_global(P, PN_STR("argv"), args);
+    buf = potion_str2(P, s, len);
+    free(s);
+    potion_cmd_exec(P, buf, "-", compile, "");
   } else {
     if (!exec || P->flags & DEBUG_INSPECT) potion_fatal("no filename given");
     PN args = PN_TUP0();
