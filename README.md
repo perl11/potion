@@ -95,6 +95,13 @@ Its exciting points are:
    And the AST is matchable: Source match,
    find and pattern.
 
+ * A second syntax: SQL. `potion --sql` (or a
+   .sql script) runs statements like the
+   sqlite3 shell, on sqlite3 or on potion's
+   own B-tree engine (a .db log plus a .idx
+   file of B-tree pages) when sqlite3 is
+   missing. See doc/syntax.md.
+
  * Libraries: aio (libuv), pcre (PCRE2 regular
    expressions, see doc/pcre.md), database
    (sqlite3), readline, buffile, and a
