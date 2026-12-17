@@ -276,7 +276,7 @@ struct sbt_db {
   int dbfd, idxfd;         /* -1: in memory */
   Buf log;                 /* the .db file */
   unsigned char *pages;    /* the .idx file */
-  uint32_t npages;
+  uint32_t npages, cap;     /* pages in use, allocated */
   Table **tabs; int ntabs;
   char err[512]; int erroff;
   int changes, total;
@@ -307,8 +307,12 @@ static int write_at(int fd, int64_t off, const void *p, size_t n) {
 static unsigned char *pg(sbt_db *db, uint32_t no) { return db->pages + (size_t)no * PAGE; }
 static void pg_write(sbt_db *db, uint32_t no) { write_at(db->idxfd, (int64_t)no * PAGE, pg(db, no), PAGE); }
 static uint32_t pg_new(sbt_db *db) {
-  db->pages = (unsigned char *)realloc(db->pages, (size_t)(db->npages + 1) * PAGE);
-  if (!db->pages) { fputs("sqlbt: out of memory\n", stderr); exit(1); }
+  if (db->npages >= db->cap) { /* doubling: growing by one page copied the whole index at every new page */
+    uint32_t cap = db->cap ? db->cap * 2 : 64;
+    unsigned char *np = (unsigned char *)realloc(db->pages, (size_t)cap * PAGE);
+    if (!np) { fputs("sqlbt: out of memory\n", stderr); exit(1); }
+    db->pages = np; db->cap = cap;
+  }
   memset(pg(db, db->npages), 0, PAGE);
   return db->npages++;
 }
@@ -718,7 +722,7 @@ static void rebuild(sbt_db *db) {
   db->ntabs = 0;
   free(db->pages);
   db->pages = NULL;
-  db->npages = 0;
+  db->npages = db->cap = 0;
   pg_new(db);
   while (off + 5 <= db->log.n) {
     int kind = db->log.p[off];
@@ -846,13 +850,13 @@ int sbt_open(const char *path, sbt_db **out) {
     if (ib.n >= PAGE && ib.n % PAGE == 0 && !memcmp(ib.p, "P2SQLIX1", 8) &&
         get_u32(ib.p + 8) == ib.n / PAGE && get_i64(ib.p + 12) == (int64_t)db->log.n) {
       db->pages = ib.p;
-      db->npages = (uint32_t)(ib.n / PAGE);
+      db->npages = db->cap = (uint32_t)(ib.n / PAGE);
       if (load_catalog(db)) return SBT_OK;
       while (db->ntabs) drop_table_mem(db, db->tabs[db->ntabs - 1]);
-      ib.p = NULL;
     }
     free(ib.p);
     db->pages = NULL;
+    db->cap = 0;
     rebuild(db);
     if (ftruncate(db->idxfd, 0) != 0) { /* ignore: the pages are rewritten */ }
     {
