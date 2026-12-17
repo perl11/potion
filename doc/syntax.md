@@ -74,17 +74,17 @@ of 3 (measured with p2, which has the same engine), sqlite 3.54 with
 disk; the queries are 5000 point lookups by rowid, 5000 index lookups,
 500 ranges, 20 scans with GROUP BY and 5000 updates:
 
-| phase        | 1000 rows: sqlite | btree | 20000 rows: sqlite | btree |
-|--------------|------------------:|------:|-------------------:|------:|
-| insert       | 0.079 | 0.032 | 1.766 | 0.929 |
-| point lookup | 0.228 | 0.090 | 0.226 | 0.123 |
-| index lookup | 0.229 | 0.096 | 0.232 | 0.133 |
-| range        | 0.031 | 0.024 | 0.065 | 0.127 |
-| scan         | 0.013 | 0.018 | 0.083 | 0.144 |
-| update       | 0.333 | 0.175 | 0.370 | 0.263 |
+| phase        | 1000 rows: sqlite | btree | 20000 rows: sqlite | btree | 80000 rows: sqlite | btree |
+|--------------|------------------:|------:|-------------------:|------:|-------------------:|------:|
+| insert       | 0.066 | 0.030 | 1.230 | 0.576 | 5.774 | 2.236 |
+| point lookup | 0.177 | 0.090 | 0.202 | 0.106 | 0.196 | 0.127 |
+| index lookup | 0.194 | 0.085 | 0.228 | 0.113 | 0.204 | 0.128 |
+| range        | 0.032 | 0.024 | 0.068 | 0.133 | 0.171 | 0.493 |
+| scan         | 0.011 | 0.015 | 0.079 | 0.145 | 0.313 | 0.547 |
+| update       | 0.289 | 0.162 | 0.306 | 0.182 | 0.291 | 0.197 |
 
-It does not scale linearly yet: inserting 60000 rows took 31s, 20000
-rows 4.3s.
+Inserts scale linearly; ranges and scans grow with the table, because
+the B-tree engine copies every row out of its log.
 
 ## Compiling a grammar
 
