@@ -1,4 +1,10 @@
 include ../../config.inc
+# installed as lib/potion/readline: libpotion is one directory up (as RPATH_SUB in ../../Makefile)
+ifeq (${WIN32}${APPLE}${CYGWIN},000)
+RPATH = -Wl,-z,origin -Wl,-rpath,'$$ORIGIN/..'
+else
+RPATH =
+endif
 SRC   = linenoise.c
 ifeq ($(WIN32),1)
   SRC  += win32fixes.c
@@ -13,7 +19,7 @@ static: readline.o linenoise.o
 	@$(CC) -c $(CFLAGS) -o $@ $(INCS) $<
 
 %${LOADEXT}: %.c
-	@$(CC) $(CFLAGS) -o $@ $(INCS) $(subst libpotion,potion/readline,$(LDDLLFLAGS)) $(SRC) $< ${LIBPTH} -lpotion $(LIBS)
+	@$(CC) $(CFLAGS) -o $@ $(INCS) $(subst libpotion,potion/readline,$(LDDLLFLAGS)) ${RPATH} $(SRC) $< ${LIBPTH} -lpotion $(LIBS)
 
 test:
 

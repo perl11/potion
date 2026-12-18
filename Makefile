@@ -2,7 +2,7 @@
 .SUFFIXES: .y .c .i .o .opic .md .html
 .PHONY: all default bins libs pn static usage config clean doc rebuild check test bench tarball dist \
         examples release deploy install grammar doxygen website testable \
-        distcheck relink-install
+        distcheck
 .NOTPARALLEL: test
 
 SRC = core/asm.c core/ast.c core/compile.c core/compile-c.c core/contrib.c core/gc.c core/internal.c core/lick.c core/mt19937ar.c core/number.c core/objmodel.c core/primitive.c core/string.c core/syntax.c core/syntaxobj.c core/table.c core/vm.c
@@ -12,6 +12,15 @@ GREGCFLAGS = -O3 -DNDEBUG
 
 # bootstrap config.inc with make -f config.mak
 include config.inc
+# the library search paths relative to the object ($ORIGIN), right in the build tree and after the install, which
+# share one layout: bin/ (RPATH_BIN), lib/ (RPATH_LIB), lib/potion/ (RPATH_SUB), test/api/ (RPATH_TEST).
+# Not for PE (Windows, Cygwin) and Mach-O (macOS uses its install_name).
+ifeq (${WIN32}${APPLE}${CYGWIN},000)
+RPATH_BIN  = -Wl,-z,origin -Wl,-rpath,'$$ORIGIN/../lib'
+RPATH_LIB  = -Wl,-z,origin -Wl,-rpath,'$$ORIGIN'
+RPATH_SUB  = -Wl,-z,origin -Wl,-rpath,'$$ORIGIN/..'
+RPATH_TEST = -Wl,-z,origin -Wl,-rpath,'$$ORIGIN/../../lib'
+endif
 
 ifneq (${DISABLE_CALLCC},1)
 SRC += core/callcc.c
@@ -286,7 +295,7 @@ ${GREG}: tools/greg.c tools/compile.c tools/tree.c
 bin/potion${EXE}: ${PIC_OBJ_POTION} lib/libpotion${DLL}
 	@${ECHO} LINK $@
 	@${LIBPNA_AWAY}
-	@${CC} ${CFLAGS} ${LDFLAGS} ${PIC_OBJ_POTION} -o $@ ${LIBPTH} ${RPATH} -lpotion  ${LIBS}
+	@${CC} ${CFLAGS} ${LDFLAGS} ${PIC_OBJ_POTION} -o $@ ${LIBPTH} ${RPATH_BIN} -lpotion  ${LIBS}
 	@${LIBPNA_BACK}
 	@if [ "${DEBUG}" != "1" ]; then ${ECHO} STRIP $@; ${STRIP} $@; fi
 
@@ -294,7 +303,7 @@ bin/potion-s${EXE}: lib/libpotion.a ${PLIBS_OBJS} ${PCRE2_LIB}
 	@${ECHO} LINK $@
 	@${CC} -c ${CFLAGS} ${INCS} -DSTATIC -o core/potion.os core/potion.c
 	@${CC} ${CFLAGS} ${LDFLAGS} core/potion.os -o $@ ${PLIBS_OBJS} \
-	  lib/libpotion.a ${PCRE2_LIB} ${LIBPTH} ${RPATH} ${EXTLIBS} ${LIBS} ${SQLITE_LIBS}
+	  lib/libpotion.a ${PCRE2_LIB} ${LIBPTH} ${RPATH_BIN} ${EXTLIBS} ${LIBS} ${SQLITE_LIBS}
 	@if [ "${DEBUG}" != "1" ]; then ${ECHO} STRIP $@; ${STRIP} $@; fi
 	@if [ "${SANDBOX}" = "1" ]; then rm bin/potion${EXE}; cd bin; ln -s potion-s${EXE} potion${EXE}; cd ..; fi
 
@@ -314,7 +323,7 @@ lib/libpotion.a: ${OBJ} core/config.h core/potion.h
 lib/libpotion${DLL}: ${PIC_OBJ} ${EXTLIBDEPS} core/config.h core/potion.h
 	@${ECHO} LD $@
 	@if [ -e $@ ]; then rm -f $@; fi
-	@${CC} ${DEBUGFLAGS} -o $@ ${LDDLLFLAGS} ${RPATH} \
+	@${CC} ${DEBUGFLAGS} -o $@ ${LDDLLFLAGS} ${RPATH_LIB} \
 	  ${PIC_OBJ} ${LIBPTH} ${LIBS} > /dev/null
 	@if [ x${DLL} = x.dll ]; then cp $@ bin/; fi
 
@@ -378,7 +387,7 @@ lib/potion/buffile${LOADEXT}: core/config.h core/potion.h \
   lib/buffile.${OPIC} lib/buffile.c lib/libpotion${DLL}
 	@${ECHO} LD $@
 	@${LIBPNA_AWAY}
-	@${CC} $(DEBUGFLAGS) -o $@ $(subst libpotion,potion/buffile,${LDDLLFLAGS}) ${RPATH} \
+	@${CC} $(DEBUGFLAGS) -o $@ $(subst libpotion,potion/buffile,${LDDLLFLAGS}) ${RPATH_SUB} \
 	  lib/buffile.${OPIC} ${LIBPTH} -lpotion ${LIBS} > /dev/null
 	@${LIBPNA_BACK}
 
@@ -392,7 +401,7 @@ lib/potion/libsyntax-sql${LOADEXT}: core/config.h core/potion.h \
   lib/syntax-sql.${OPIC} lib/sqlbt.${OPIC} lib/libpotion${DLL}
 	@${ECHO} LD $@
 	@${LIBPNA_AWAY}
-	@${CC} $(DEBUGFLAGS) -o $@ $(subst libpotion,potion/libsyntax-sql,${LDDLLFLAGS}) ${RPATH} \
+	@${CC} $(DEBUGFLAGS) -o $@ $(subst libpotion,potion/libsyntax-sql,${LDDLLFLAGS}) ${RPATH_SUB} \
 	  lib/syntax-sql.${OPIC} lib/sqlbt.${OPIC} ${LIBPTH} -lpotion ${SQLITE_LIBS} ${LIBS} > /dev/null
 	@${LIBPNA_BACK}
 .PRECIOUS: lib/syntax-sql.c
@@ -401,7 +410,7 @@ lib/potion/database${LOADEXT}: core/config.h core/potion.h \
   lib/database.${OPIC} lib/database.c lib/libpotion${DLL}
 	@${ECHO} LD $@
 	@${LIBPNA_AWAY}
-	@${CC} $(DEBUGFLAGS) -o $@ $(subst libpotion,potion/database,${LDDLLFLAGS}) ${RPATH} \
+	@${CC} $(DEBUGFLAGS) -o $@ $(subst libpotion,potion/database,${LDDLLFLAGS}) ${RPATH_SUB} \
 	  lib/database.${OPIC} ${LIBPTH} -lpotion -lsqlite3 ${LIBS} > /dev/null
 	@${LIBPNA_BACK}
 
@@ -423,7 +432,7 @@ lib/potion/aio${LOADEXT}: core/config.h core/potion.h \
 	@${CC} -c ${FPIC} ${CFLAGS} ${INCS} -o lib/aio.${OPIC} lib/aio.c > /dev/null
 	@${ECHO} LD $@
 	@${LIBPNA_AWAY}
-	@${CC} $(DEBUGFLAGS) -o $@ $(subst libpotion,potion/aio,${LDDLLFLAGS}) ${RPATH} \
+	@${CC} $(DEBUGFLAGS) -o $@ $(subst libpotion,potion/aio,${LDDLLFLAGS}) ${RPATH_SUB} \
 	  lib/aio.${OPIC} ${LIBPTH} -lpotion ${EXTLIBS} ${LIBS} ${AIO_DEPLIBS} > /dev/null
 	@${LIBPNA_BACK}
 
@@ -473,7 +482,7 @@ lib/potion/pcre${LOADEXT}: core/config.h core/potion.h \
   lib/pcre.${OPIC} lib/pcre.c ${PCRE2_LIB} lib/libpotion${DLL}
 	@${ECHO} LD $@
 	@${LIBPNA_AWAY}
-	@${CC} $(DEBUGFLAGS) -o $@ $(subst libpotion,potion/pcre,${LDDLLFLAGS}) ${RPATH} \
+	@${CC} $(DEBUGFLAGS) -o $@ $(subst libpotion,potion/pcre,${LDDLLFLAGS}) ${RPATH_SUB} \
 	  lib/pcre.${OPIC} ${PCRE2_LIB} ${LIBPTH} -lpotion ${LIBS} > /dev/null
 	@${LIBPNA_BACK}
 
@@ -509,40 +518,26 @@ testable : bin/potion${EXE} libs test/api/potion-test${EXE} test/api/gc-test${EX
 # for LTO gold -O4
 test/api/potion-test${EXE}: ${OBJ_TEST} lib/libpotion.a
 	@${ECHO} LINK $@
-	@if ${CC} ${CFLAGS} ${LDFLAGS} ${OBJ_TEST} -o $@ lib/libpotion.a ${RPATH} ${LIBPTH} ${EXTLIBS} ${LIBS}; then true; else \
+	@if ${CC} ${CFLAGS} ${LDFLAGS} ${OBJ_TEST} -o $@ lib/libpotion.a ${RPATH_TEST} ${LIBPTH} ${EXTLIBS} ${LIBS}; then true; else \
 	  ${CC} ${CFLAGS} ${LDFLAGS} ${OBJ_TEST} -o $@ ${OBJ} ${OBJ_SYN} ${LIBPTH} ${LIBS}; fi
 
 test/api/gc-test${EXE}: ${OBJ_GC_TEST} lib/libpotion.a
 	@${ECHO} LINK $@
-	@${CC} ${CFLAGS} ${LDFLAGS} ${OBJ_GC_TEST} -o $@ lib/libpotion.a ${RPATH} ${LIBPTH} ${EXTLIBS} ${LIBS}
+	@${CC} ${CFLAGS} ${LDFLAGS} ${OBJ_GC_TEST} -o $@ lib/libpotion.a ${RPATH_TEST} ${LIBPTH} ${EXTLIBS} ${LIBS}
 
 test/api/gc-bench${EXE}: ${OBJ_GC_BENCH} lib/libpotion.a
 	@${ECHO} LINK $@
-	@${CC} ${CFLAGS} ${LDFLAGS} ${OBJ_GC_BENCH} -o $@ lib/libpotion.a ${RPATH} ${LIBPTH} ${EXTLIBS} ${LIBS}
+	@${CC} ${CFLAGS} ${LDFLAGS} ${OBJ_GC_BENCH} -o $@ lib/libpotion.a ${RPATH_TEST} ${LIBPTH} ${EXTLIBS} ${LIBS}
 
 examples: pn
 	for e in example/*.pn; do echo $$e; time bin/potion $$e; done
 
-# the binaries, libpotion and the modules link to ${PREFIX}/lib, not to the build tree
-relink-install: $(AIO_DEPS) bins libs ${GREG}
-	+@if [ -n "${RPATH}" ]; then \
-	  rm -f bin/potion${EXE} bin/potion-s${EXE} ${PNLIB} ${DYNLIBS}; \
-	  $(MAKE) bins libs bin/potion-s${EXE} RPATH="${RPATH_INSTALL}"; \
-	fi
-
-# and back to the build tree, after the packages are made
-RELINK_BUILD = if [ -n "${RPATH}" ]; then \
-	  rm -f bin/potion${EXE} bin/potion-s${EXE} ${PNLIB} ${DYNLIBS}; \
-	  $(MAKE) bins libs bin/potion-s${EXE}; \
-	fi
-
-dist: relink-install static
+# the RPATHs are relative to the objects (RPATH_BIN, ..), so the built files are installed as they are
+dist: $(AIO_DEPS) bins libs ${GREG} static
 	+$(MAKE) -f dist.mak $@ PREFIX="${PREFIX}" EXE=${EXE} DLL=${DLL} LOADEXT=${LOADEXT}
-	+@${RELINK_BUILD}
 
-install: relink-install bin/potion-s${EXE}
+install: $(AIO_DEPS) bins libs ${GREG} bin/potion-s${EXE}
 	+$(MAKE) -f dist.mak $@ PREFIX="${PREFIX}"
-	+@${RELINK_BUILD}
 
 # build, test and install the source tarball in a scratch directory, then use the install
 distcheck: core/version.h core/syntax.c
@@ -551,8 +546,7 @@ distcheck: core/version.h core/syntax.c
 tarball:
 	+$(MAKE) -f dist.mak $@ PREFIX="${PREFIX}"
 
-# the packages are made by dist (with the install rpath): dist.mak release would
-# make them again from the build tree, relinked back to its own lib
+# the packages are made by dist
 release: distcheck dist
 
 deploy: release
